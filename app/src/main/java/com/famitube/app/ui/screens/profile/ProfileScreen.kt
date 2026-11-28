@@ -47,7 +47,6 @@ import kotlinx.coroutines.launch
 fun ProfileScreen(
     repository: FamiTubeRepository,
     onBackClick: () -> Unit,
-    onNavigateToAchievements: () -> Unit,
     onNavigateToFavorites: () -> Unit = {},
     onNavigateToParental: () -> Unit = {},
     onVideoClick: (String) -> Unit = {},
@@ -57,8 +56,6 @@ fun ProfileScreen(
     var showParentalGate by remember { mutableStateOf(false) }
     val themeMode by prefs.themeModeFlow.collectAsState()
     val ageFilter by prefs.ageFilterFlow.collectAsState()
-    val starBalance by (repository.getStarPointsManager()?.starBalanceFlow?.collectAsState()
-        ?: remember { mutableIntStateOf(0) })
     val favoriteIds by repository.favoriteIdsFlow.collectAsState()
     var favoriteVideos by remember { mutableStateOf<List<Video>>(emptyList()) }
     val scope = rememberCoroutineScope()
@@ -77,9 +74,9 @@ fun ProfileScreen(
     val remainingMinutes = prefs.getRemainingMinutes()
 
     val ageLabel = when (ageFilter) {
-        "TODDLER" -> "Toddlers (Ages 2-4)"
-        "YOUNG_KIDS" -> "Young Kids (Ages 5-8)"
-        "OLDER_KIDS" -> "Older Kids (Ages 9-12)"
+        "TODDLER" -> "Toddlers (1.5–3)"
+        "YOUNG_KIDS" -> "Young Kids (4–6)"
+        "OLDER_KIDS" -> "Older Kids (7+)"
         else -> "All Ages"
     }
 
@@ -176,37 +173,15 @@ fun ProfileScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(YellowWarning.copy(alpha = 0.15f))
-                                    .clickable(onClick = onNavigateToAchievements)
-                                    .padding(10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = "⭐ $starBalance",
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFFB45309)
-                                )
-                                Text(
-                                    text = "Stars",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(PinkPrimary.copy(alpha = 0.12f))
                                     .clickable(onClick = onNavigateToFavorites)
-                                    .padding(10.dp),
+                                    .padding(12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
@@ -227,7 +202,7 @@ fun ProfileScreen(
                                     .weight(1f)
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .padding(10.dp),
+                                    .padding(12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
@@ -416,22 +391,6 @@ fun ProfileScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Open Favorites Library (${favoriteVideos.size})", fontWeight = FontWeight.SemiBold)
-                }
-
-                OutlinedButton(
-                    onClick = onNavigateToAchievements,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.EmojiEvents,
-                        contentDescription = null,
-                        tint = PinkPrimary
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("View Badges & Stars", fontWeight = FontWeight.SemiBold)
                 }
 
                 OutlinedButton(

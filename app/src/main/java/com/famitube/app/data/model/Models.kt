@@ -112,7 +112,6 @@ data class PlanEntitlementsDto(
     @SerializedName("maxActivePresets") val maxActivePresets: Int? = 1,
     @SerializedName("allowCustomTagRules") val allowCustomTagRules: Boolean = false,
     @SerializedName("allowPrivateChannels") val allowPrivateChannels: Boolean = false,
-    @SerializedName("allowAttentionTracking") val allowAttentionTracking: Boolean = false,
     @SerializedName("allowWeeklyInsights") val allowWeeklyInsights: Boolean = false,
     @SerializedName("dailySearchRequestLimit") val dailySearchRequestLimit: Int? = 3
 )
@@ -144,9 +143,6 @@ data class ParentalSettingsDto(
     @SerializedName("parentPin") val parentPin: String = "1234",
     @SerializedName("dailyLimitMinutes") val dailyLimitMinutes: Int = 45,
     @SerializedName("ageRating") val ageRating: String = "ALL",
-    @SerializedName("attentionTrackingEnabled") val attentionTrackingEnabled: Boolean = true,
-    @SerializedName("attentionPauseSeconds") val attentionPauseSeconds: Int = 30,
-    @SerializedName("attentionMinWatchPercent") val attentionMinWatchPercent: Int = 70,
     @SerializedName("contentLanguage") val contentLanguage: String = "all",
     @SerializedName("cultureMode") val cultureMode: String = "GLOBAL",
     @SerializedName("toddlerLoopMinutes") val toddlerLoopMinutes: Int = 15,
@@ -407,7 +403,6 @@ data class ParentChildDto(
     @SerializedName("searchRequireApproval") val searchRequireApproval: Boolean = true,
     @SerializedName("parentPin") val parentPin: String = "1234",
     @SerializedName("dailyLimitMinutes") val dailyLimitMinutes: Int = 45,
-    @SerializedName("attentionTrackingEnabled") val attentionTrackingEnabled: Boolean = true,
     @SerializedName("contentLanguage") val contentLanguage: String = "all",
     @SerializedName("cultureMode") val cultureMode: String = "GLOBAL",
     @SerializedName("toddlerLoopMinutes") val toddlerLoopMinutes: Int = 15,
@@ -425,9 +420,6 @@ data class GlobalParentalControlsDto(
     @SerializedName("parentPin") val parentPin: String = "1234",
     @SerializedName("dailyLimitMinutes") val dailyLimitMinutes: Int = 45,
     @SerializedName("ageRating") val ageRating: String = "ALL",
-    @SerializedName("attentionTrackingEnabled") val attentionTrackingEnabled: Boolean = true,
-    @SerializedName("attentionPauseSeconds") val attentionPauseSeconds: Int = 30,
-    @SerializedName("attentionMinWatchPercent") val attentionMinWatchPercent: Int = 70,
     @SerializedName("youtubeSearchEnabled") val youtubeSearchEnabled: Boolean = true,
     @SerializedName("searchViewLimit") val searchViewLimit: Int = 0,
     @SerializedName("searchRequireApproval") val searchRequireApproval: Boolean = true,
@@ -487,89 +479,6 @@ data class UpdateYouTubeSubscriptionTrustRequest(
     @SerializedName("trustLevel") val trustLevel: String
 )
 
-// ==========================================
-// GAMIFICATION / STARS (SINGLE SOURCE OF TRUTH)
-// ==========================================
-
-data class KidAchievementStatsDto(
-    @SerializedName("videosWatched") val videosWatched: Int = 0,
-    @SerializedName("approvedSearches") val approvedSearches: Int = 0,
-    @SerializedName("playlistsCreated") val playlistsCreated: Int = 0,
-    @SerializedName("playlistItemsCount") val playlistItemsCount: Int = 0
-)
-
-data class KidAchievementItemDto(
-    @SerializedName("id") val id: String,
-    @SerializedName("title") val title: String,
-    @SerializedName("description") val description: String,
-    @SerializedName("icon") val icon: String = "🌟",
-    @SerializedName("progress") val progress: Int = 0,
-    @SerializedName("target") val target: Int = 1,
-    @SerializedName("rewardStars") val rewardStars: Int = 0,
-    @SerializedName("unlocked") val unlocked: Boolean = false
-)
-
-data class KidAchievementsDto(
-    @SerializedName("stars") val stars: Int = 0,
-    @SerializedName("level") val level: Int = 1,
-    @SerializedName("levelTitle") val levelTitle: String = "Curious Explorer",
-    @SerializedName("nextLevelStars") val nextLevelStars: Int = 100,
-    @SerializedName("progressPercent") val progressPercent: Int = 0,
-    @SerializedName("unlockedCount") val unlockedCount: Int = 0,
-    @SerializedName("totalCount") val totalCount: Int = 0,
-    @SerializedName("stats") val stats: KidAchievementStatsDto = KidAchievementStatsDto(),
-    @SerializedName("achievements") val achievements: List<KidAchievementItemDto> = emptyList()
-)
-
-data class StarAwardRequest(
-    @SerializedName("amount") val amount: Int
-)
-
-data class StarSpendRequest(
-    @SerializedName("cost") val cost: Int
-)
-
-// ==========================================
-// STORYBOOKS & READ-ALONG MODELS
-// ==========================================
-
-data class StoryPageDto(
-    @SerializedName("pageNumber") val pageNumber: Int = 1,
-    @SerializedName("text") val text: String = "",
-    @SerializedName("imageUrl") val imageUrl: String = "",
-    @SerializedName("illustrationEmoji") val illustrationEmoji: String? = null,
-    @SerializedName("bgColor") val bgColor: String? = null
-)
-
-data class StoryBookDto(
-    @SerializedName("id") val id: String,
-    @SerializedName("title") val title: String,
-    @SerializedName("author") val author: String = "FamiTube Storybooks",
-    @SerializedName("description") val description: String = "",
-    @SerializedName("coverUrl") val coverUrl: String = "",
-    @SerializedName("ageRating") val ageRating: String = "TODDLER",
-    @SerializedName("language") val language: String = "en",
-    @SerializedName("category") val category: String = "Stories & Reading",
-    @SerializedName("pages") val pages: List<StoryPageDto> = emptyList(),
-    @SerializedName("tags") val tags: List<String> = emptyList(),
-    @SerializedName("religion") val religion: String? = null,
-    @SerializedName("rewardFamibux") val rewardFamibux: Int = 25,
-    @SerializedName("isApproved") val isApproved: Boolean = true,
-    @SerializedName("createdAt") val createdAt: String = ""
-)
-
-data class CompleteStoryRequest(
-    @SerializedName("mode") val mode: String = "READ_ALONG"
-)
-
-data class CompleteStoryResponseDto(
-    @SerializedName("awardedFamibux") val awardedFamibux: Int = 0,
-    @SerializedName("alreadyRewardedToday") val alreadyRewardedToday: Boolean = false,
-    @SerializedName("storiesReadCount") val storiesReadCount: Int = 0,
-    @SerializedName("mode") val mode: String = "READ_ALONG",
-    @SerializedName("summary") val summary: KidAchievementsDto? = null
-)
-
 data class ClientCrashReportDto(
     @SerializedName("appVersion") val appVersion: String = "",
     @SerializedName("deviceModel") val deviceModel: String = "",
@@ -581,12 +490,4 @@ data class ClientCrashReportDto(
     @SerializedName("userId") val userId: String? = null,
     @SerializedName("userRole") val userRole: String? = null,
     @SerializedName("timestamp") val timestamp: String = ""
-)
-
-data class StoryCategoryInfoDto(
-    @SerializedName("id") val id: String = "",
-    @SerializedName("name") val name: String = "",
-    @SerializedName("emoji") val emoji: String = "📖",
-    @SerializedName("description") val description: String = "",
-    @SerializedName("count") val count: Int = 0
 )

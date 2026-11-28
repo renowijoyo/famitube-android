@@ -896,7 +896,6 @@ private fun ControlsTab(
     var pin by remember(globalControls) { mutableStateOf(globalControls.parentPin) }
     var dailyLimit by remember(globalControls) { mutableStateOf(globalControls.dailyLimitMinutes.toString()) }
     var ageRating by remember(globalControls) { mutableStateOf(globalControls.ageRating) }
-    var attentionEnabled by remember(globalControls) { mutableStateOf(globalControls.attentionTrackingEnabled) }
     var ytSearchEnabled by remember(globalControls) { mutableStateOf(globalControls.youtubeSearchEnabled) }
     var ytRequireApproval by remember(globalControls) { mutableStateOf(globalControls.searchRequireApproval) }
     var contentLanguage by remember(globalControls) { mutableStateOf(globalControls.contentLanguage) }
@@ -947,7 +946,7 @@ private fun ControlsTab(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf("ALL" to "All", "TODDLER" to "2-4", "YOUNG_KIDS" to "5-8", "OLDER_KIDS" to "9-12").forEach { (code, label) ->
+                    listOf("ALL" to "All", "TODDLER" to "1.5–3", "YOUNG_KIDS" to "4–6", "OLDER_KIDS" to "7+").forEach { (code, label) ->
                         FilterChip(
                             selected = ageRating == code,
                             onClick = { ageRating = code },
@@ -955,14 +954,6 @@ private fun ControlsTab(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Attention Check", style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = attentionEnabled, onCheckedChange = { attentionEnabled = it })
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1016,7 +1007,6 @@ private fun ControlsTab(
                                 parentPin = pin.ifBlank { "1234" },
                                 dailyLimitMinutes = dailyLimit.toIntOrNull() ?: 45,
                                 ageRating = ageRating,
-                                attentionTrackingEnabled = attentionEnabled,
                                 youtubeSearchEnabled = ytSearchEnabled,
                                 searchRequireApproval = ytRequireApproval,
                                 contentLanguage = contentLanguage,
@@ -1101,10 +1091,10 @@ private fun AddChildAccountView(
     var showDatePicker by remember { mutableStateOf(false) }
 
     val ageOptions = listOf(
-        "TODDLER" to "Tier 1: Toddler (1.5-3)",
-        "YOUNG_KIDS" to "Tier 2: Young (4-6)",
-        "OLDER_KIDS" to "Tier 3: Older (7+)",
-        "ALL" to "All Ages (12+)"
+        "TODDLER" to "Tier 1: Toddler TV (1.5–3)",
+        "YOUNG_KIDS" to "Tier 2: Young Kids (4–6)",
+        "OLDER_KIDS" to "Tier 3: Older Kids (7+)",
+        "ALL" to "All Ages"
     )
 
     val religionOptions = listOf(
@@ -1453,7 +1443,6 @@ private fun EditChildControlsView(
     var dailyLimit by remember { mutableStateOf(child.dailyLimitMinutes.toString()) }
     var pin by remember { mutableStateOf(child.parentPin) }
     var ageRating by remember { mutableStateOf(child.ageRating) }
-    var attentionEnabled by remember { mutableStateOf(child.attentionTrackingEnabled) }
     var ytEnabled by remember { mutableStateOf(child.youtubeSearchEnabled) }
     var toddlerLoopMinutes by remember { mutableIntStateOf(child.toddlerLoopMinutes) }
     var toddlerCooldownMinutes by remember { mutableIntStateOf(child.toddlerCooldownMinutes) }
@@ -1491,7 +1480,6 @@ private fun EditChildControlsView(
                 "dailyLimitMinutes" to (dailyLimit.toIntOrNull() ?: globalControls.dailyLimitMinutes),
                 "parentPin" to pin,
                 "ageRating" to ageRating,
-                "attentionTrackingEnabled" to attentionEnabled,
                 "youtubeSearchEnabled" to if (ageRating == "TODDLER") false else ytEnabled,
                 "toddlerLoopMinutes" to toddlerLoopMinutes,
                 "toddlerCooldownMinutes" to toddlerCooldownMinutes,
@@ -1729,18 +1717,6 @@ private fun EditChildControlsView(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Camera Attention Check", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                Text("Auto-pause video when child looks away", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            Switch(checked = attentionEnabled, onCheckedChange = { attentionEnabled = it })
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
                                 Text("YouTube Search Enabled", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                 Text("Allow searching allowed channels on YouTube", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -1806,7 +1782,6 @@ private fun EditChildControlsView(
                             "dailyLimitMinutes" to null,
                             "ageRating" to null,
                             "religion" to null,
-                            "attentionTrackingEnabled" to null,
                             "youtubeSearchEnabled" to null
                         )
                     ) { err ->

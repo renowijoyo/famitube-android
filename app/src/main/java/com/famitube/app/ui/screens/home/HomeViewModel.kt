@@ -28,22 +28,16 @@ class HomeViewModel(
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
-    val starBalance: StateFlow<Int>? = repository.getStarPointsManager()?.starBalanceFlow
     val ageFilterFlow: StateFlow<String> = repository.getPreferences().ageFilterFlow
     val favoriteIdsFlow: StateFlow<Set<String>> = repository.favoriteIdsFlow
 
     init {
-        repository.recordDailyVisit()
         loadData()
     }
 
     fun loadData() {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = null)
-
-            if (repository.isLoggedIn()) {
-                launch { repository.syncAchievementsFromBackend() }
-            }
 
             val remaining = repository.getPreferences().getRemainingMinutes()
             val categoriesResult = repository.getCategories()
@@ -71,10 +65,6 @@ class HomeViewModel(
                 )
             }
         }
-    }
-
-    fun awardGameStars(amount: Int, description: String = "Game Reward"): Int {
-        return repository.awardStars(amount, com.famitube.app.data.model.StarSource.ACHIEVEMENT, description)
     }
 
     fun selectCategory(categoryName: String) {

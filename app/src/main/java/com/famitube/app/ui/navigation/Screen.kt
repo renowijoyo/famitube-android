@@ -5,9 +5,7 @@ sealed class Screen(val route: String) {
     object Home : Screen("home")
     object Channels : Screen("channels")
     object Library : Screen("library")
-    object Playlists : Screen("library")
     object Favorites : Screen("favorites")
-    object Achievements : Screen("achievements")
     object Profile : Screen("profile")
     object Search : Screen("search")
     object Notifications : Screen("notifications")
@@ -22,12 +20,6 @@ sealed class Screen(val route: String) {
     }
     object ToddlerTvPlayer : Screen("toddler_tv/{topic}") {
         fun createRoute(topic: String) = "toddler_tv/${android.net.Uri.encode(topic)}"
-    }
-    object StoryReader : Screen("story_reader/{storyId}") {
-        fun createRoute(storyId: String) = "story_reader/$storyId"
-    }
-    object GamePlayer : Screen("game_player/{gameId}") {
-        fun createRoute(gameId: String) = "game_player/$gameId"
     }
     object ParentalGate : Screen("parental_gate")
     object ParentalSettings : Screen("parental_settings")

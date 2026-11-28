@@ -309,7 +309,7 @@ fun ToddlerTvPlayerScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "Back to TV Channels",
-                                tint = Color.White
+                                tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     },
@@ -319,7 +319,7 @@ fun ToddlerTvPlayerScreen(
                         Text(
                             text = "${watchedMin}/${loopMin}m",
                             style = MaterialTheme.typography.labelMedium,
-                            color = Color(0xFFB8C0FF),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(end = 6.dp)
                         )
@@ -328,14 +328,14 @@ fun ToddlerTvPlayerScreen(
                                 Icon(
                                     imageVector = Icons.Default.Refresh,
                                     contentDescription = "Restart Video from Beginning",
-                                    tint = Color.White
+                                    tint = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                             IconButton(onClick = { isFullscreen = true }) {
                                 Icon(
                                     imageVector = Icons.Default.Fullscreen,
                                     contentDescription = "Fullscreen",
-                                    tint = Color.White
+                                    tint = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                             val isFav = currentVideo.id in favoriteIds
@@ -343,25 +343,25 @@ fun ToddlerTvPlayerScreen(
                                 Icon(
                                     imageVector = if (isFav) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                     contentDescription = if (isFav) "Remove Favorite" else "Favorite",
-                                    tint = if (isFav) PinkPrimary else Color.White
+                                    tint = if (isFav) PinkPrimary else MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = SurfaceDark,
-                        titleContentColor = Color.White
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
                     )
                 )
             }
         },
-        containerColor = Color(0xFF0E101A)
+        containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (!isFullscreen) Modifier.padding(paddingValues) else Modifier)
-                .background(Color(0xFF0E101A)),
+                .background(MaterialTheme.colorScheme.background),
             contentAlignment = Alignment.Center
         ) {
             when {
@@ -369,7 +369,7 @@ fun ToddlerTvPlayerScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         CircularProgressIndicator(color = PinkPrimary)
                         Spacer(modifier = Modifier.height(12.dp))
-                        Text("Loading Toddler TV...", color = Color.White)
+                        Text("Loading Toddler TV...", color = MaterialTheme.colorScheme.onBackground)
                     }
                 }
 
@@ -577,7 +577,7 @@ fun ToddlerTvPlayerScreen(
 
                             // Calm bottom info bar (no scrub bar, no skip ahead)
                             Surface(
-                                color = SurfaceDark,
+                                color = MaterialTheme.colorScheme.surface,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(
@@ -594,7 +594,7 @@ fun ToddlerTvPlayerScreen(
                                                 text = currentVideo.title,
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color.White,
+                                                color = MaterialTheme.colorScheme.onSurface,
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -602,7 +602,7 @@ fun ToddlerTvPlayerScreen(
                                             Text(
                                                 text = "${currentVideo.channelTitle} • Calm Toddler TV Loop (${currentIndex + 1}/${videos.size})",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = Color(0xFFA5B4FC)
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
 
@@ -612,12 +612,12 @@ fun ToddlerTvPlayerScreen(
                                             onClick = { isFullscreen = true },
                                             modifier = Modifier
                                                 .clip(CircleShape)
-                                                .background(SurfaceLightDark)
+                                                .background(MaterialTheme.colorScheme.surfaceVariant)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Fullscreen,
                                                 contentDescription = "Fullscreen",
-                                                tint = Color.White
+                                                tint = MaterialTheme.colorScheme.onSurface
                                             )
                                         }
                                     }
@@ -628,7 +628,7 @@ fun ToddlerTvPlayerScreen(
                                         onClick = { showRestartDialog = true },
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF4CC9F0))
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PinkPrimary)
                                     ) {
                                         Icon(imageVector = Icons.Default.Refresh, contentDescription = null)
                                         Spacer(modifier = Modifier.width(8.dp))

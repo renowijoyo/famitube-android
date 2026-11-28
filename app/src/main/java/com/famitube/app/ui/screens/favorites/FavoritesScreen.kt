@@ -16,7 +16,6 @@ import com.famitube.app.data.model.Video
 import com.famitube.app.data.repository.FamiTubeRepository
 import com.famitube.app.ui.components.VideoCard
 import com.famitube.app.ui.theme.PinkPrimary
-import com.famitube.app.ui.theme.SurfaceDark
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -100,7 +99,7 @@ fun FavoritesScreen(
         topBar = {
             TopAppBar(
                 title = { Text(if (isToddler) "Favorites" else "My Library", fontWeight = FontWeight.Bold) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = SurfaceDark)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         }
     ) { paddingValues ->
@@ -146,7 +145,7 @@ fun FavoritesScreen(
             if (!isToddler) {
                 TabRow(
                     selectedTabIndex = selectedTabIndex,
-                    containerColor = SurfaceDark,
+                    containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = PinkPrimary
                 ) {
                     Tab(

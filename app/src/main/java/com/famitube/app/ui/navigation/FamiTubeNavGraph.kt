@@ -23,12 +23,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
 import androidx.compose.ui.platform.LocalContext
 import com.famitube.app.data.local.NotificationHelper
-import com.famitube.app.data.model.Achievement
-import com.famitube.app.data.model.ChannelType
 import com.famitube.app.data.repository.FamiTubeRepository
-import com.famitube.app.ui.components.AchievementUnlockedBanner
 import com.famitube.app.ui.components.FamiTubeBottomBar
-import com.famitube.app.ui.screens.achievements.AchievementsScreen
 
 import com.famitube.app.ui.screens.notifications.NotificationsScreen
 import kotlinx.coroutines.delay
@@ -45,11 +41,8 @@ import com.famitube.app.ui.screens.player.LiveTvPlayerScreen
 import com.famitube.app.ui.screens.player.PlayerScreen
 import com.famitube.app.ui.screens.player.ToddlerTvPlayerScreen
 import com.famitube.app.ui.screens.player.PlayerViewModel
-import com.famitube.app.ui.screens.playlists.PlaylistsScreen
 import com.famitube.app.ui.screens.profile.ProfileScreen
 import com.famitube.app.ui.screens.search.SearchScreen
-import com.famitube.app.ui.screens.stories.StoryReaderScreen
-import com.famitube.app.ui.screens.games.GamePlayerScreen
 
 @Composable
 fun FamiTubeNavGraph(
@@ -60,14 +53,11 @@ fun FamiTubeNavGraph(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
-    // Keep bottom bar always visible at all times (except login screen, story reading & full-screen games)
-    val isFullScreenImmersion = currentRoute?.startsWith("story_reader") == true || currentRoute?.startsWith("game_player") == true
-    val showBottomBar = currentRoute != null && currentRoute != Screen.Login.route && !isFullScreenImmersion
+    // Keep bottom bar always visible at all times (except login screen)
+    val showBottomBar = currentRoute != null && currentRoute != Screen.Login.route
 
-    var unlockedBanner by remember { mutableStateOf<Achievement?>(null) }
     var unreadNotifications by remember { mutableStateOf(0) }
     val context = LocalContext.current
-    val achievementManager = repository.getAchievementManager()
     val ageFilter by repository.getPreferences().ageFilterFlow.collectAsState()
     val isSimpleMode = ageFilter == "TODDLER"
 
@@ -81,19 +71,6 @@ fun FamiTubeNavGraph(
                 }
                 delay(30_000)
             }
-        }
-    }
-
-    LaunchedEffect(achievementManager) {
-        achievementManager?.unlockEvents?.collect { achievement ->
-            unlockedBanner = achievement
-        }
-    }
-
-    LaunchedEffect(unlockedBanner) {
-        if (unlockedBanner != null) {
-            delay(3500)
-            unlockedBanner = null
         }
     }
 
@@ -119,9 +96,7 @@ fun FamiTubeNavGraph(
                             Screen.Library.route,
                             Screen.Favorites.route,
                             Screen.Player.route,
-                            Screen.ChannelDetail.route,
-                            Screen.StoryReader.route,
-                            Screen.GamePlayer.route
+                            Screen.ChannelDetail.route
                         ))
                 FamiTubeBottomBar(
                     currentRoute = currentRoute,
@@ -205,19 +180,6 @@ fun FamiTubeNavGraph(
                     onToddlerChannelClick = { topic ->
                         navController.navigate(Screen.ToddlerTvPlayer.createRoute(topic))
                     },
-                    onStoryClick = { storyId ->
-                        navController.navigate(Screen.StoryReader.createRoute(storyId))
-                    },
-                    onGameClick = { gameId ->
-                        navController.navigate(Screen.GamePlayer.createRoute(gameId))
-                    },
-                    onNavigateToBadges = {
-                        navController.navigate(Screen.Achievements.route) {
-                            popUpTo(Screen.Home.route) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
                     onNavigateToProfile = {
                         navController.navigate(Screen.Profile.route)
                     },
@@ -254,13 +216,6 @@ fun FamiTubeNavGraph(
                     },
                     onVideoClick = { videoId ->
                         navController.navigate(Screen.Player.createRoute(videoId))
-                    },
-                    onNavigateToAchievements = {
-                        navController.navigate(Screen.Achievements.route) {
-                            popUpTo(Screen.Home.route) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
                     },
                     onNavigateToParental = {
                         navController.navigate(Screen.ParentalSettings.route)
@@ -331,35 +286,6 @@ fun FamiTubeNavGraph(
                 )
             }
 
-            composable(
-                route = Screen.StoryReader.route,
-                arguments = listOf(navArgument("storyId") { type = NavType.StringType })
-            ) { backStack ->
-                val storyId = backStack.arguments?.getString("storyId") ?: ""
-                StoryReaderScreen(
-                    repository = repository,
-                    storyId = storyId,
-                    onBackClick = { navController.popBackStack() }
-                )
-            }
-
-            composable(
-                route = Screen.GamePlayer.route,
-                arguments = listOf(navArgument("gameId") { type = NavType.StringType })
-            ) { backStack ->
-                val gameId = backStack.arguments?.getString("gameId") ?: ""
-                val starBalance = repository.getStarBalance()
-                GamePlayerScreen(
-                    gameId = gameId,
-                    currentAgeFilter = ageFilter,
-                    starBalance = starBalance,
-                    onAwardStars = { amt, desc ->
-                        repository.awardStars(amt, com.famitube.app.data.model.StarSource.ACHIEVEMENT, desc)
-                    },
-                    onBackClick = { navController.popBackStack() }
-                )
-            }
-
             // Library Tab (disabled in Toddler mode -> Favorites)
             composable(Screen.Library.route) {
                 if (isSimpleMode) {
@@ -415,11 +341,6 @@ fun FamiTubeNavGraph(
                 )
             }
 
-            // Badges / Achievements Tab
-            composable(Screen.Achievements.route) {
-                AchievementsScreen(repository = repository)
-            }
-
             // Safe Search Screen
             composable(Screen.Search.route) {
                 SearchScreen(
@@ -470,21 +391,6 @@ fun FamiTubeNavGraph(
             }
         }
         }
-
-        AchievementUnlockedBanner(
-            achievement = unlockedBanner,
-            onClick = {
-                unlockedBanner = null
-                navController.navigate(Screen.Achievements.route) {
-                    popUpTo(Screen.Home.route) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-        )
     }
 }
 

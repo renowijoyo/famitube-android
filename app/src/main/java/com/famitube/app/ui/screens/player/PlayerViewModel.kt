@@ -21,15 +21,6 @@ data class PlayerUiState(
     val isFavorite: Boolean = false,
     val isLimitExceeded: Boolean = false,
     val remainingMinutes: Int = 45,
-    val isAttentionTrackingEnabled: Boolean = true,
-    val hasCameraPermission: Boolean = false,
-    val isViewerPresent: Boolean = true,
-    val isAutoPausedByInattention: Boolean = false,
-    val attentionPauseSeconds: Int = 15,
-    val viewedSeconds: Int = 0,
-    val unwatchedSeconds: Int = 0,
-    val requiredViewedSeconds: Int = 126,
-    val hasEarnedCompletionReward: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -44,49 +35,9 @@ class PlayerViewModel(
     val ageFilterFlow: StateFlow<String> = repository.getPreferences().ageFilterFlow
 
     private var timerJob: Job? = null
-    private var lastFaceSeenAtMs: Long = System.currentTimeMillis()
 
     init {
-        val prefs = repository.getPreferences()
-        _uiState.value = _uiState.value.copy(
-            isAttentionTrackingEnabled = prefs.attentionTrackingEnabled,
-            attentionPauseSeconds = prefs.attentionPauseSeconds
-        )
         loadVideo()
-    }
-
-    fun updateCameraPermission(granted: Boolean) {
-        _uiState.value = _uiState.value.copy(hasCameraPermission = granted)
-    }
-
-    fun resumeFromInattention() {
-        lastFaceSeenAtMs = System.currentTimeMillis()
-        _uiState.value = _uiState.value.copy(
-            isAutoPausedByInattention = false,
-            isViewerPresent = true
-        )
-    }
-
-    fun onAttentionSample(isViewing: Boolean) {
-        if (_uiState.value.isAutoPausedByInattention) return
-        val now = System.currentTimeMillis()
-        if (isViewing) {
-            lastFaceSeenAtMs = now
-            if (!_uiState.value.isViewerPresent) {
-                _uiState.value = _uiState.value.copy(isViewerPresent = true)
-            }
-        } else {
-            val awayForMs = now - lastFaceSeenAtMs
-            val pauseThresholdMs = _uiState.value.attentionPauseSeconds * 1000L
-            if (awayForMs >= pauseThresholdMs) {
-                _uiState.value = _uiState.value.copy(
-                    isViewerPresent = false,
-                    isAutoPausedByInattention = true
-                )
-            } else if (awayForMs > 10_000L && _uiState.value.isViewerPresent) {
-                _uiState.value = _uiState.value.copy(isViewerPresent = false)
-            }
-        }
     }
 
     private fun loadVideo() {
@@ -124,19 +75,12 @@ class PlayerViewModel(
                     channelAvatar = "",
                     category = "YouTube"
                 )
-                val prefs = repository.getPreferences()
-                val requiredSec = computeRequiredViewedSeconds(detail.duration, prefs.attentionMinWatchPercent)
-                if (!prefs.attentionTrackingEnabled) {
-                    repository.recordVideoWatched(videoId, detail.category)
-                }
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     video = detail,
                     isFavorite = isFav,
                     isLimitExceeded = false,
                     remainingMinutes = remaining,
-                    requiredViewedSeconds = requiredSec,
-                    hasEarnedCompletionReward = !prefs.attentionTrackingEnabled,
                     errorMessage = null
                 )
                 startWatchTimer()
@@ -146,16 +90,12 @@ class PlayerViewModel(
             val result = repository.getVideoDetail(videoId)
             if (result.isSuccess) {
                 val detail = result.getOrNull()
-                val prefs = repository.getPreferences()
-                val requiredSec = computeRequiredViewedSeconds(detail?.duration ?: 180, prefs.attentionMinWatchPercent)
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     video = detail,
                     isFavorite = isFav,
                     isLimitExceeded = false,
                     remainingMinutes = remaining,
-                    requiredViewedSeconds = requiredSec,
-                    hasEarnedCompletionReward = !prefs.attentionTrackingEnabled,
                     errorMessage = null
                 )
                 startWatchTimer()
@@ -173,38 +113,13 @@ class PlayerViewModel(
         timerJob = viewModelScope.launch {
             while (isActive) {
                 delay(5000) // tick every 5 seconds
-                val current = _uiState.value
-                if (current.isAutoPausedByInattention) {
-                    continue
-                }
-
                 repository.getPreferences().addUsedWatchTime(5)
                 val remaining = repository.getPreferences().getRemainingMinutes()
                 val isExceeded = repository.getPreferences().isDailyLimitExceeded()
 
-                val trackingActive = current.isAttentionTrackingEnabled && current.hasCameraPermission
-                val awayForMs = System.currentTimeMillis() - lastFaceSeenAtMs
-                val pauseThresholdMs = current.attentionPauseSeconds * 1000L
-                val autoPausedNow = trackingActive && awayForMs >= pauseThresholdMs
-                val viewingNow = if (trackingActive) awayForMs <= 5000L else true
-
-                val newViewed = if (viewingNow) current.viewedSeconds + 5 else current.viewedSeconds
-                val newUnwatched = if (!viewingNow) current.unwatchedSeconds + 5 else current.unwatchedSeconds
-
-                var earnedNow = current.hasEarnedCompletionReward
-                if (!earnedNow && current.isAttentionTrackingEnabled && newViewed >= current.requiredViewedSeconds) {
-                    repository.recordVideoWatched(videoId, current.video?.category)
-                    earnedNow = true
-                }
-
-                _uiState.value = current.copy(
+                _uiState.value = _uiState.value.copy(
                     remainingMinutes = remaining,
-                    isLimitExceeded = isExceeded,
-                    isViewerPresent = viewingNow,
-                    isAutoPausedByInattention = autoPausedNow,
-                    viewedSeconds = newViewed,
-                    unwatchedSeconds = newUnwatched,
-                    hasEarnedCompletionReward = earnedNow
+                    isLimitExceeded = isExceeded
                 )
 
                 if (isExceeded) {
@@ -212,11 +127,6 @@ class PlayerViewModel(
                 }
             }
         }
-    }
-
-    private fun computeRequiredViewedSeconds(durationSec: Int, minPercent: Int): Int {
-        val safeDuration = durationSec.coerceAtLeast(10)
-        return ((safeDuration * minPercent) / 100).coerceAtLeast(5)
     }
 
     fun toggleFavorite() {

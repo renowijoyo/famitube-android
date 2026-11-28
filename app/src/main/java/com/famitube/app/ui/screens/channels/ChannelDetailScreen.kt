@@ -27,7 +27,6 @@ import com.famitube.app.data.model.ChannelType
 import com.famitube.app.data.repository.FamiTubeRepository
 import com.famitube.app.ui.components.VideoCard
 import com.famitube.app.ui.theme.PinkPrimary
-import com.famitube.app.ui.theme.SurfaceDark
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -93,11 +92,11 @@ fun ChannelDetailScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
-                            tint = Color.White
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = SurfaceDark)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         }
     ) { paddingValues ->
@@ -125,7 +124,7 @@ fun ChannelDetailScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(SurfaceDark)
+                                .background(MaterialTheme.colorScheme.surface)
                                 .padding(16.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -259,7 +258,7 @@ fun ChannelDetailScreen(
                                     .fillMaxWidth()
                                     .padding(16.dp),
                                 shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(containerColor = SurfaceDark)
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -325,10 +324,9 @@ fun ChannelDetailScreen(
 
 private fun formatChannelAgeBadge(ageRating: String): Pair<String, Color> {
     return when (ageRating.uppercase()) {
-        "PRESCHOOL" -> "Preschool (0-4)" to Color(0xFF06D6A0)
-        "YOUNG_KIDS" -> "Young Kids (5-7)" to Color(0xFF4CC9F0)
-        "OLDER_KIDS" -> "Older Kids (8-12)" to Color(0xFFFFB703)
-        "TEENS" -> "Teens (13+)" to Color(0xFFFF758C)
+        "TODDLER", "PRESCHOOL" -> "Toddlers (1.5–3)" to Color(0xFF06D6A0)
+        "YOUNG_KIDS" -> "Young Kids (4–6)" to Color(0xFF4CC9F0)
+        "OLDER_KIDS" -> "Older Kids (7+)" to Color(0xFFFFB703)
         else -> "All Ages" to Color(0xFF4CC9F0)
     }
 }

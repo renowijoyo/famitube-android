@@ -24,9 +24,7 @@ import com.famitube.app.ui.theme.PinkPrimary
 enum class HomeNavTab(val title: String) {
     HOME("Home"),
     VIDEOS("Videos"),
-    CHANNELS("Channels"),
-    STORIES("Stories"),
-    GAMES("Games")
+    CHANNELS("Channels")
 }
 
 @Composable
@@ -34,7 +32,7 @@ fun YouTubeStyleTabBar(
     selectedTab: HomeNavTab,
     onTabSelected: (HomeNavTab) -> Unit,
     modifier: Modifier = Modifier,
-    tabs: List<HomeNavTab> = listOf(HomeNavTab.HOME, HomeNavTab.VIDEOS, HomeNavTab.CHANNELS, HomeNavTab.STORIES, HomeNavTab.GAMES)
+    tabs: List<HomeNavTab> = listOf(HomeNavTab.HOME, HomeNavTab.VIDEOS, HomeNavTab.CHANNELS)
 ) {
     val scrollState = rememberScrollState()
 

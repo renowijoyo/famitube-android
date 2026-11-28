@@ -116,9 +116,7 @@ interface FamiTubeApiService {
     suspend fun searchYouTube(
         @Query("q") query: String,
         @Query("region") region: String? = null,
-        @Query("lang") lang: String? = null,
-        @Query("lat") lat: Double? = null,
-        @Query("lon") lon: Double? = null
+        @Query("lang") lang: String? = null
     ): Response<ApiResponse<YouTubeSearchData>>
 
     @POST("kids/youtube-search/watch")
@@ -271,49 +269,6 @@ interface FamiTubeApiService {
 
     @DELETE("notifications")
     suspend fun clearNotifications(): ApiResponse<Any>
-
-    // Gamification / Stars (Single Source of Truth)
-    @GET("kids/achievements")
-    suspend fun getKidAchievements(): ApiResponse<KidAchievementsDto>
-
-    @POST("kids/stars/award")
-    suspend fun awardKidStars(
-        @Body body: StarAwardRequest
-    ): ApiResponse<KidAchievementsDto>
-
-    @POST("kids/stars/spend")
-    suspend fun spendKidStars(
-        @Body body: StarSpendRequest
-    ): ApiResponse<KidAchievementsDto>
-
-    // Storybooks & Read-Along
-    @GET("stories/categories")
-    suspend fun getStoryCategories(
-        @Query("ageRating") ageRating: String? = null,
-        @Query("includeAllAges") includeAllAges: Boolean? = null
-    ): ApiResponse<List<StoryCategoryInfoDto>>
-
-    @GET("stories")
-    suspend fun getStories(
-        @Query("ageRating") ageRating: String? = null,
-        @Query("language") language: String? = null,
-        @Query("includeAllAges") includeAllAges: Boolean? = null,
-        @Query("search") search: String? = null,
-        @Query("category") category: String? = null,
-        @Query("page") page: Int? = null,
-        @Query("limit") limit: Int? = null
-    ): ApiResponse<List<StoryBookDto>>
-
-    @GET("stories/{id}")
-    suspend fun getStoryDetail(
-        @Path("id") id: String
-    ): ApiResponse<StoryBookDto>
-
-    @POST("kids/stories/{id}/complete")
-    suspend fun completeStory(
-        @Path("id") id: String,
-        @Body body: CompleteStoryRequest
-    ): ApiResponse<CompleteStoryResponseDto>
 
     @POST("telemetry/crash-report")
     suspend fun sendCrashReport(

@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.famitube.app.data.model.SearchSettings
-import com.famitube.app.data.model.StarCosts
 import com.famitube.app.data.model.Video
 import com.famitube.app.data.model.YouTubeChannelDetailData
 import com.famitube.app.data.model.YouTubeChannelSearchResult
@@ -74,9 +73,6 @@ fun SearchScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val focusManager = LocalFocusManager.current
-    val starPointsManager = repository.getStarPointsManager()
-    val starBalance by (starPointsManager?.starBalanceFlow?.collectAsState()
-        ?: remember { mutableIntStateOf(0) })
     val favoriteIds by repository.favoriteIdsFlow.collectAsState()
     val ageFilter by repository.getPreferences().ageFilterFlow.collectAsState()
     val isToddler = ageFilter == "TODDLER"
@@ -265,24 +261,6 @@ fun SearchScreen(
                         )
                     }
                 },
-                actions = {
-                    if (!isToddler) {
-                        Box(
-                            modifier = Modifier
-                                .padding(end = 12.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(YellowWarning.copy(alpha = 0.2f))
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                        ) {
-                            Text(
-                                text = "⭐ $starBalance",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFB45309)
-                            )
-                        }
-                    }
-                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         }
@@ -363,13 +341,13 @@ fun SearchScreen(
                                 Button(
                                     onClick = { toggleYtChannelSubscription(ch) },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (isSub) SurfaceLightDark else PinkPrimary
+                                        containerColor = if (isSub) MaterialTheme.colorScheme.surfaceVariant else PinkPrimary
                                     ),
                                     shape = RoundedCornerShape(10.dp)
                                 ) {
                                     Text(
                                         text = if (isSub) "Subscribed" else "Subscribe",
-                                        color = Color.White,
+                                        color = if (isSub) MaterialTheme.colorScheme.onSurface else Color.White,
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -458,14 +436,10 @@ fun SearchScreen(
                                 YouTubeSearchResultCard(
                                     item = item,
                                     isFavorite = ("yt:${item.youtubeVideoId}" in favoriteIds || (item.curatedVideoId != null && item.curatedVideoId in favoriteIds)),
-                                    showRequestCost = needsApprovalRequest,
+                                    needsParentApproval = needsApprovalRequest,
                                     onClick = {
                                         if (needsApprovalRequest) {
-                                            if (starPointsManager != null && !starPointsManager.canAfford(StarCosts.VIDEO_REQUEST)) {
-                                                statusMessage = "Need ${StarCosts.VIDEO_REQUEST} ⭐ to request a video! Earn stars from Badges or ask a parent."
-                                            } else {
-                                                pendingRequestItem = item
-                                            }
+                                            pendingRequestItem = item
                                         } else {
                                             scope.launch {
                                                 val watchRes = repository.requestOrWatchYouTube(item)
@@ -490,7 +464,7 @@ fun SearchScreen(
                                     Text(
                                         text = "No playlists found for this channel.",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = TextSecondary
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             } else {
@@ -509,7 +483,7 @@ fun SearchScreen(
                                                 .width(128.dp)
                                                 .height(76.dp)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(SurfaceLightDark)
+                                                .background(MaterialTheme.colorScheme.surfaceVariant)
                                         ) {
                                             AsyncImage(
                                                 model = pl.thumbnailUrl,
@@ -564,14 +538,10 @@ fun SearchScreen(
                                 YouTubeSearchResultCard(
                                     item = item,
                                     isFavorite = ("yt:${item.youtubeVideoId}" in favoriteIds || (item.curatedVideoId != null && item.curatedVideoId in favoriteIds)),
-                                    showRequestCost = needsApprovalRequest,
+                                    needsParentApproval = needsApprovalRequest,
                                     onClick = {
                                         if (needsApprovalRequest) {
-                                            if (starPointsManager != null && !starPointsManager.canAfford(StarCosts.VIDEO_REQUEST)) {
-                                                statusMessage = "Need ${StarCosts.VIDEO_REQUEST} ⭐ to request a video! Earn stars from Badges or ask a parent."
-                                            } else {
-                                                pendingRequestItem = item
-                                            }
+                                            pendingRequestItem = item
                                         } else {
                                             scope.launch {
                                                 val watchRes = repository.requestOrWatchYouTube(item)
@@ -622,7 +592,7 @@ fun SearchScreen(
                                 Text(
                                     text = "No matching curated videos found.",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(vertical = 6.dp)
                                 )
                             }
@@ -707,14 +677,14 @@ fun SearchScreen(
                                         Button(
                                             onClick = { toggleYtChannelSubscription(ch) },
                                             colors = ButtonDefaults.buttonColors(
-                                                containerColor = if (isSub) SurfaceLightDark else PinkPrimary
+                                                containerColor = if (isSub) MaterialTheme.colorScheme.surfaceVariant else PinkPrimary
                                             ),
                                             shape = RoundedCornerShape(10.dp),
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                         ) {
                                             Text(
                                                 text = if (isSub) "Subscribed" else "Subscribe",
-                                                color = Color.White,
+                                                color = if (isSub) MaterialTheme.colorScheme.onSurface else Color.White,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
@@ -743,17 +713,17 @@ fun SearchScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(SurfaceLightDark)
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
                                             .padding(horizontal = 12.dp, vertical = 8.dp)
                                     ) {
                                         Text(
                                             text = if (settings.searchRequireApproval) {
-                                                "$quotaText • Parent approval required (${StarCosts.VIDEO_REQUEST} ⭐)"
+                                                "$quotaText • Parent approval required"
                                             } else {
                                                 quotaText
                                             },
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = CyanAccent
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -773,7 +743,7 @@ fun SearchScreen(
                                     Text(
                                         text = "No YouTube results found.",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = TextSecondary,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(vertical = 6.dp)
                                     )
                                 }
@@ -788,14 +758,10 @@ fun SearchScreen(
                                     YouTubeSearchResultCard(
                                         item = item,
                                         isFavorite = ("yt:${item.youtubeVideoId}" in favoriteIds || (item.curatedVideoId != null && item.curatedVideoId in favoriteIds)),
-                                        showRequestCost = needsApprovalRequest,
+                                        needsParentApproval = needsApprovalRequest,
                                         onClick = {
                                             if (needsApprovalRequest) {
-                                                if (starPointsManager != null && !starPointsManager.canAfford(StarCosts.VIDEO_REQUEST)) {
-                                                    statusMessage = "Need ${StarCosts.VIDEO_REQUEST} ⭐ to request a video! Earn stars from Badges or ask a parent."
-                                                } else {
-                                                    pendingRequestItem = item
-                                                }
+                                                pendingRequestItem = item
                                             } else {
                                                 scope.launch {
                                                     val watchRes = repository.requestOrWatchYouTube(item)
@@ -844,18 +810,18 @@ fun SearchScreen(
     pendingRequestItem?.let { item ->
         AlertDialog(
             onDismissRequest = { pendingRequestItem = null },
-            containerColor = SurfaceDark,
+            containerColor = MaterialTheme.colorScheme.surface,
             title = {
                 Text(
-                    text = "Request Video (${StarCosts.VIDEO_REQUEST} ⭐)",
+                    text = "Ask Parent to Watch?",
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             },
             text = {
                 Text(
-                    text = "Spend ${StarCosts.VIDEO_REQUEST} ⭐ to ask your parent to approve \"${item.title}\"?\n\nYour balance: $starBalance ⭐",
-                    color = TextSecondary
+                    text = "Send a request to your parent to approve \"${item.title}\"?",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             },
             confirmButton = {
@@ -871,8 +837,7 @@ fun SearchScreen(
                                     val targetId = targetItem.curatedVideoId ?: "yt:${targetItem.youtubeVideoId}"
                                     onVideoClick(targetId)
                                 } else {
-                                    repository.spendStarsForVideoRequest(targetItem.title, StarCosts.VIDEO_REQUEST)
-                                    statusMessage = "Request sent to parent! (-${StarCosts.VIDEO_REQUEST} ⭐)"
+                                    statusMessage = data.message ?: "Request sent to parent!"
                                     performSearch(query, immediate = true)
                                 }
                             } else {
@@ -883,12 +848,12 @@ fun SearchScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
                 ) {
-                    Text("Send Request (-${StarCosts.VIDEO_REQUEST} ⭐)")
+                    Text("Send Request")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingRequestItem = null }) {
-                    Text("Cancel", color = TextSecondary)
+                    Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         )
@@ -918,7 +883,7 @@ private fun SearchSectionHeader(
             Text(
                 text = countText,
                 style = MaterialTheme.typography.labelMedium,
-                color = TextSecondary
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -927,7 +892,7 @@ private fun SearchSectionHeader(
 @Composable
 private fun YouTubeSearchResultCard(
     item: YouTubeSearchResult,
-    showRequestCost: Boolean = false,
+    needsParentApproval: Boolean = false,
     isFavorite: Boolean = false,
     onClick: () -> Unit
 ) {
@@ -945,7 +910,7 @@ private fun YouTubeSearchResultCard(
                 .width(128.dp)
                 .height(76.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(SurfaceLightDark)
+                .background(MaterialTheme.colorScheme.surfaceVariant)
         ) {
             AsyncImage(
                 model = item.thumbnailUrl,
@@ -1008,7 +973,7 @@ private fun YouTubeSearchResultCard(
                 item.approvalStatus == "APPROVED" || item.inHistory -> "Approved"
                 item.approvalStatus == "PENDING" -> "Pending Parent"
                 item.approvalStatus == "REJECTED" -> "Declined"
-                showRequestCost -> "Request (${StarCosts.VIDEO_REQUEST} ⭐)"
+                needsParentApproval -> "Ask Parent"
                 else -> null
             }
             if (badgeText != null) {
@@ -1016,7 +981,7 @@ private fun YouTubeSearchResultCard(
                 val badgeColor = when {
                     badgeText == "Curated" || badgeText == "Approved" -> Color(0xFF4CAF50)
                     badgeText == "Pending Parent" -> Color(0xFFFFB74D)
-                    badgeText.startsWith("Request") -> YellowWarning
+                    badgeText == "Ask Parent" -> BlueSecondary
                     else -> Color(0xFFFF6B6B)
                 }
                 Box(

@@ -38,8 +38,6 @@ import com.famitube.app.data.model.LiveChannelState
 import com.famitube.app.data.model.SourceType
 import com.famitube.app.data.repository.FamiTubeRepository
 import com.famitube.app.ui.theme.PinkPrimary
-import com.famitube.app.ui.theme.SurfaceDark
-import com.famitube.app.ui.theme.SurfaceLightDark
 import com.famitube.app.ui.components.YouTubeIFramePlayer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -124,11 +122,11 @@ fun LiveTvPlayerScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
-                            tint = Color.White
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = SurfaceDark)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         }
     ) { paddingValues ->
@@ -136,7 +134,7 @@ fun LiveTvPlayerScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .background(Color(0xFF0B1120))
+                .background(MaterialTheme.colorScheme.background)
         ) {
             if (isLoading) {
                 CircularProgressIndicator(
@@ -237,7 +235,7 @@ fun LiveTvPlayerScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(SurfaceDark)
+                                .background(MaterialTheme.colorScheme.surface)
                                 .padding(16.dp)
                         ) {
                             LinearProgressIndicator(
@@ -247,7 +245,7 @@ fun LiveTvPlayerScreen(
                                     .height(4.dp)
                                     .clip(RoundedCornerShape(2.dp)),
                                 color = PinkPrimary,
-                                trackColor = SurfaceLightDark
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant
                             )
 
                             Spacer(modifier = Modifier.height(10.dp))
@@ -326,7 +324,7 @@ fun LiveTvPlayerScreen(
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 5.dp),
                                 shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(containerColor = SurfaceDark)
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                             ) {
                                 Row(
                                     modifier = Modifier

@@ -7,7 +7,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -20,11 +19,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.famitube.app.data.model.SourceType
 import com.famitube.app.data.model.Video
 import com.famitube.app.ui.theme.PinkPrimary
-import com.famitube.app.ui.theme.SurfaceDark
-import com.famitube.app.ui.theme.SurfaceLightDark
 
 @Composable
 fun VideoCard(
@@ -43,7 +39,7 @@ fun VideoCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column {
-            // Thumbnail container
+            // Clean thumbnail container: artwork + duration pill + optional favorite heart
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -57,64 +53,33 @@ fun VideoCard(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Source Type Badge (YouTube vs Direct)
-                Box(
-                    modifier = Modifier
-                        .padding(8.dp)
-                        .align(Alignment.TopStart)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xCC0F172A))
-                        .padding(horizontal = 6.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = if (video.sourceType == SourceType.YOUTUBE) "YouTube" else "Direct",
-                        color = if (video.sourceType == SourceType.YOUTUBE) PinkPrimary else Color(0xFF4CC9F0),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                // Favorited Heart Badge (top-right when saved)
+                if (isFavorite) {
+                    Box(
+                        modifier = Modifier
+                            .padding(8.dp)
+                            .align(Alignment.TopEnd)
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(PinkPrimary.copy(alpha = 0.92f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Favorite,
+                            contentDescription = "Favorited",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
 
-                // Age Rating Badge
-                Box(
-                    modifier = Modifier
-                        .padding(8.dp)
-                        .align(Alignment.TopEnd)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xCC4361EE))
-                        .padding(horizontal = 6.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = video.ageRating.name,
-                        color = Color.White,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                // Play Icon Bubble
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xAAFF3366)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Play",
-                        tint = Color.White,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-
-                // Duration badge (bottom-left)
+                // Duration pill (bottom-right, standard video card layout)
                 if (video.duration > 0) {
                     Box(
                         modifier = Modifier
                             .padding(8.dp)
-                            .align(Alignment.BottomStart)
-                            .clip(RoundedCornerShape(4.dp))
+                            .align(Alignment.BottomEnd)
+                            .clip(RoundedCornerShape(6.dp))
                             .background(Color(0xCC000000))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
@@ -126,26 +91,6 @@ fun VideoCard(
                             color = Color.White,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-
-                // Favorited Heart Badge (shown on bottom right when video has been favorited)
-                if (isFavorite) {
-                    Box(
-                        modifier = Modifier
-                            .padding(8.dp)
-                            .align(Alignment.BottomEnd)
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(PinkPrimary.copy(alpha = 0.92f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Favorite,
-                            contentDescription = "Favorited",
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -200,12 +145,12 @@ fun VideoCard(
 
                     Spacer(modifier = Modifier.width(8.dp))
 
-                    // Category Pill
+                    // Category Pill (theme-aware)
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(SurfaceLightDark)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         Text(
                             text = video.category,

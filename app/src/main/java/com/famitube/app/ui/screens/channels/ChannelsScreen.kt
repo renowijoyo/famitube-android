@@ -44,8 +44,6 @@ import com.famitube.app.data.repository.FamiTubeRepository
 import com.famitube.app.ui.theme.CyanAccent
 import com.famitube.app.ui.theme.GreenSuccess
 import com.famitube.app.ui.theme.PinkPrimary
-import com.famitube.app.ui.theme.SurfaceDark
-import com.famitube.app.ui.theme.SurfaceLightDark
 import com.famitube.app.ui.theme.YellowWarning
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -155,7 +153,7 @@ fun ChannelsScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = SurfaceDark)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         }
     ) { paddingValues ->
@@ -221,7 +219,7 @@ fun ChannelsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(SurfaceDark)
+                                .background(MaterialTheme.colorScheme.surface)
                                 .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -294,7 +292,7 @@ fun ChannelsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(SurfaceDark)
+                                    .background(MaterialTheme.colorScheme.surface)
                                     .clickable {
                                         if (isToddler && !canPlayDirectly) {
                                             Toast.makeText(
@@ -330,7 +328,7 @@ fun ChannelsScreen(
                                         .width(120.dp)
                                         .height(70.dp)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(SurfaceLightDark)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
                                 ) {
                                     AsyncImage(
                                         model = item.thumbnailUrl,
@@ -394,7 +392,7 @@ fun ChannelsScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(SurfaceDark)
+                                        .background(MaterialTheme.colorScheme.surface)
                                         .clickable { openYtPlaylistVideos(pl.playlistId, ch.handle) }
                                         .padding(10.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -404,7 +402,7 @@ fun ChannelsScreen(
                                             .width(120.dp)
                                             .height(70.dp)
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(SurfaceLightDark)
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
                                     ) {
                                         AsyncImage(
                                             model = pl.thumbnailUrl,
@@ -455,7 +453,7 @@ fun ChannelsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(SurfaceDark)
+                                    .background(MaterialTheme.colorScheme.surface)
                                     .clickable {
                                         if (isToddler && !canPlayDirectly) {
                                             Toast.makeText(
@@ -491,7 +489,7 @@ fun ChannelsScreen(
                                         .width(120.dp)
                                         .height(70.dp)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(SurfaceLightDark)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
                                 ) {
                                     AsyncImage(
                                         model = item.thumbnailUrl,
@@ -606,7 +604,7 @@ fun ChannelsScreen(
                                     .fillMaxWidth()
                                     .clickable { openYtChannelVideos(ytCh.handle) },
                                 shape = RoundedCornerShape(14.dp),
-                                colors = CardDefaults.cardColors(containerColor = SurfaceDark)
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -701,7 +699,7 @@ fun ChannelsScreen(
                                     .fillMaxWidth()
                                     .clickable { onChannelClick(channel) },
                                 shape = RoundedCornerShape(14.dp),
-                                colors = CardDefaults.cardColors(containerColor = SurfaceDark)
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -1040,7 +1038,7 @@ fun ChannelGridCard(
             .fillMaxWidth()
             .clickable { onClick() },
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = SurfaceDark)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             if (onRemove != null) {

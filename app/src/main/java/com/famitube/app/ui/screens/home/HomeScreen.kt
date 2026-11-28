@@ -51,8 +51,6 @@ import com.famitube.app.ui.components.ParentalGateDialog
 import com.famitube.app.ui.components.VideoCard
 import com.famitube.app.ui.components.YouTubeStyleTabBar
 import com.famitube.app.ui.screens.channels.ChannelsScreen
-import com.famitube.app.ui.screens.games.EducationalGamesScreen
-import com.famitube.app.ui.screens.stories.StoryLibraryScreen
 import com.famitube.app.ui.navigation.Screen
 import com.famitube.app.ui.theme.*
 import kotlinx.coroutines.delay
@@ -73,18 +71,14 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     onVideoClick: (String) -> Unit,
     onSearchClick: () -> Unit,
-    onNavigateToBadges: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {},
     unreadNotifications: Int = 0,
     onNavigateToNotifications: () -> Unit = {},
     onNavigateTab: (String) -> Unit = {},
     onChannelClick: (String) -> Unit = {},
-    onToddlerChannelClick: (String) -> Unit = {},
-    onStoryClick: (String) -> Unit = {},
-    onGameClick: (String) -> Unit = {}
+    onToddlerChannelClick: (String) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
-    val starBalance by (viewModel.starBalance?.collectAsState() ?: remember { mutableIntStateOf(0) })
     val ageFilter by viewModel.ageFilterFlow.collectAsState()
     val favoriteIds by viewModel.favoriteIdsFlow.collectAsState()
     val isToddler = ageFilter == "TODDLER"
@@ -130,7 +124,7 @@ fun HomeScreen(
 
     LaunchedEffect(isToddler) {
         if (isToddler) {
-            if (selectedNavTab != HomeNavTab.HOME && selectedNavTab != HomeNavTab.STORIES && selectedNavTab != HomeNavTab.GAMES) {
+            if (selectedNavTab != HomeNavTab.HOME) {
                 selectedNavTab = HomeNavTab.HOME
             }
             state.selectedCategory?.let { sel ->
@@ -163,24 +157,20 @@ fun HomeScreen(
             Column {
                 FamiTubeTopBar(
                     remainingMinutes = state.remainingMinutes,
-                    starBalance = starBalance,
-                    onStarsClick = onNavigateToBadges,
                     onProfileClick = onNavigateToProfile,
                     onSearchClick = onSearchClick,
                     showSearchButton = canSearch,
                     unreadNotifications = unreadNotifications,
                     onNotificationsClick = onNavigateToNotifications,
-                    showNotificationsButton = true
+                    showNotificationsButton = !isToddler
                 )
-                YouTubeStyleTabBar(
-                    selectedTab = selectedNavTab,
-                    onTabSelected = { selectedNavTab = it },
-                    tabs = if (isToddler) {
-                        listOf(HomeNavTab.HOME, HomeNavTab.STORIES, HomeNavTab.GAMES)
-                    } else {
-                        listOf(HomeNavTab.HOME, HomeNavTab.VIDEOS, HomeNavTab.CHANNELS, HomeNavTab.STORIES, HomeNavTab.GAMES)
-                    }
-                )
+                if (!isToddler) {
+                    YouTubeStyleTabBar(
+                        selectedTab = selectedNavTab,
+                        onTabSelected = { selectedNavTab = it },
+                        tabs = listOf(HomeNavTab.HOME, HomeNavTab.VIDEOS, HomeNavTab.CHANNELS)
+                    )
+                }
             }
         }
     ) { paddingValues ->
@@ -268,21 +258,6 @@ fun HomeScreen(
                             onVideoClick = onVideoClick
                         )
                     }
-                    HomeNavTab.STORIES -> {
-                        StoryLibraryScreen(
-                            repository = viewModel.repository,
-                            currentAgeFilter = ageFilter,
-                            onStoryClick = onStoryClick
-                        )
-                    }
-                    HomeNavTab.GAMES -> {
-                        EducationalGamesScreen(
-                            currentAgeFilter = ageFilter,
-                            starBalance = starBalance,
-                            onAwardStars = { amt, desc -> viewModel.awardGameStars(amt, desc) },
-                            onGameClick = onGameClick
-                        )
-                    }
                 }
             }
         }
@@ -330,47 +305,23 @@ private fun PictureTopicHomeContent(
     ) {
         if (selectedCat == null) {
             item {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(bottom = 4.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (isToddler) "Toddler TV Channels 📺" else "Pick a Topic",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = if (isToddler) "Tap a channel to tune in — calm, slow-paced loops." else "Tap a picture topic or search safe videos.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (canSearch) {
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Button(
-                            onClick = onSearchClick,
-                            shape = RoundedCornerShape(99.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = BlueSecondary
-                            ),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = "Search",
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Search", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        }
-                    }
+                    Text(
+                        text = if (isToddler) "Toddler TV Channels 📺" else "Pick a Topic",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = if (isToddler) "Tap a channel to tune in — calm, slow-paced loops." else "Tap a picture topic to explore curated safe videos.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
@@ -542,7 +493,7 @@ private fun PictureTopicHomeContent(
                     Text(
                         text = "No videos for this topic yet.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 24.dp)
                     )
                 }

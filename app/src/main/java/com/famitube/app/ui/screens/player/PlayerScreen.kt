@@ -1,19 +1,14 @@
 ﻿package com.famitube.app.ui.screens.player
 
-import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
-import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -29,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Fullscreen
@@ -47,20 +41,25 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import com.famitube.app.data.model.AgeRating
 import com.famitube.app.data.model.KidPlaylist
 import com.famitube.app.data.model.SourceType
 import com.famitube.app.ui.components.VideoCard
 import com.famitube.app.ui.theme.PinkPrimary
-import com.famitube.app.ui.theme.SurfaceDark
-import com.famitube.app.ui.theme.SurfaceLightDark
 import com.famitube.app.ui.components.YouTubeIFramePlayer
+
+private fun formatPlayerAgeLabel(ageRating: AgeRating): String = when (ageRating) {
+    AgeRating.TODDLER -> "Toddlers (1.5–3)"
+    AgeRating.YOUNG_KIDS -> "Young Kids (4–6)"
+    AgeRating.OLDER_KIDS -> "Older Kids (7+)"
+    AgeRating.ALL -> "All Ages"
+}
 
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,38 +88,6 @@ fun PlayerScreen(
         if (isToddler) {
             showAddToPlaylistDialog = false
             showCreateInPlayer = false
-        }
-    }
-
-    val cameraPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        viewModel.updateCameraPermission(granted)
-    }
-
-    LaunchedEffect(state.isAttentionTrackingEnabled) {
-        if (state.isAttentionTrackingEnabled) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.CAMERA
-            ) == PackageManager.PERMISSION_GRANTED
-            viewModel.updateCameraPermission(granted)
-            if (!granted) {
-                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-            }
-        }
-    }
-
-    DisposableEffect(state.isAttentionTrackingEnabled, state.hasCameraPermission, state.isLimitExceeded) {
-        val tracker = if (state.isAttentionTrackingEnabled && state.hasCameraPermission && !state.isLimitExceeded) {
-            FrontCameraAttentionTracker(context) { isViewing ->
-                viewModel.onAttentionSample(isViewing)
-            }.also { it.start() }
-        } else {
-            null
-        }
-        onDispose {
-            tracker?.stop()
         }
     }
 
@@ -162,7 +129,7 @@ fun PlayerScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = "Back",
-                                tint = Color.White
+                                tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     },
@@ -173,7 +140,7 @@ fun PlayerScreen(
                                     Icon(
                                         imageVector = Icons.Default.Refresh,
                                         contentDescription = "Restart from Beginning",
-                                        tint = Color.White
+                                        tint = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
@@ -181,12 +148,12 @@ fun PlayerScreen(
                                 Icon(
                                     imageVector = Icons.Default.Fullscreen,
                                     contentDescription = "Fullscreen",
-                                    tint = Color.White
+                                    tint = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = SurfaceDark)
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
                 )
             }
         }
@@ -195,7 +162,7 @@ fun PlayerScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .background(Color(0xFF0B1120))
+                .background(MaterialTheme.colorScheme.background)
         ) {
             when {
                 state.isLoading -> {
@@ -220,14 +187,12 @@ fun PlayerScreen(
                                 if (video.sourceType == SourceType.YOUTUBE && !video.youtubeVideoId.isNullOrBlank()) {
                                     YouTubePlayerComposable(
                                         videoId = video.youtubeVideoId,
-                                        isPaused = state.isAutoPausedByInattention,
                                         controls = !isToddler,
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 } else {
                                     ExoPlayerComposable(
                                         mediaUrl = video.sourceUrl,
-                                        isPaused = state.isAutoPausedByInattention,
                                         useController = !isToddler,
                                         modifier = Modifier.fillMaxSize()
                                     )
@@ -243,13 +208,6 @@ fun PlayerScreen(
                                             indication = null,
                                             onClick = {}
                                         )
-                                )
-                            }
-                            if (state.isAutoPausedByInattention) {
-                                InattentionPausedOverlay(
-                                    awaySeconds = state.attentionPauseSeconds,
-                                    onResumeClick = { viewModel.resumeFromInattention() },
-                                    modifier = Modifier.fillMaxSize()
                                 )
                             }
                             Row(
@@ -304,14 +262,12 @@ fun PlayerScreen(
                                     if (video.sourceType == SourceType.YOUTUBE && !video.youtubeVideoId.isNullOrBlank()) {
                                         YouTubePlayerComposable(
                                             videoId = video.youtubeVideoId,
-                                            isPaused = state.isAutoPausedByInattention,
                                             controls = !isToddler,
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     } else {
                                         ExoPlayerComposable(
                                             mediaUrl = video.sourceUrl,
-                                            isPaused = state.isAutoPausedByInattention,
                                             useController = !isToddler,
                                             modifier = Modifier.fillMaxSize()
                                         )
@@ -329,13 +285,6 @@ fun PlayerScreen(
                                             )
                                     )
                                 }
-                                if (state.isAutoPausedByInattention) {
-                                    InattentionPausedOverlay(
-                                        awaySeconds = state.attentionPauseSeconds,
-                                        onResumeClick = { viewModel.resumeFromInattention() },
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
                             }
                         }
 
@@ -344,55 +293,15 @@ fun PlayerScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(SurfaceDark)
+                                    .background(MaterialTheme.colorScheme.surface)
                                     .padding(16.dp)
                             ) {
                                 Text(
                                     text = video.title,
                                     style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
-
-                                if (state.isAttentionTrackingEnabled) {
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    val statusColor = when {
-                                        !state.hasCameraPermission -> Color(0xFF94A3B8)
-                                        state.isAutoPausedByInattention -> Color(0xFFFF5252)
-                                        state.isViewerPresent -> Color(0xFF06D6A0)
-                                        else -> Color(0xFFFFB703)
-                                    }
-                                    val statusLabel = when {
-                                        !state.hasCameraPermission -> "📷 Camera permission needed for attention check"
-                                        state.isAutoPausedByInattention -> "⏸️ Auto-stopped (No viewer detected)"
-                                        state.isViewerPresent -> "👀 Actively Viewing"
-                                        else -> "😶 Not Viewing (Playing Unwatched)"
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(statusColor.copy(alpha = 0.14f))
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = statusLabel,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = statusColor
-                                        )
-                                        if (state.hasCameraPermission) {
-                                            val rewardSuffix = if (state.hasEarnedCompletionReward) " ✓" else ""
-                                            Text(
-                                                text = "Viewed: ${state.viewedSeconds}/${state.requiredViewedSeconds}s$rewardSuffix",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = Color(0xFFCBD5E1)
-                                            )
-                                        }
-                                    }
-                                }
 
                                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -426,10 +335,11 @@ fun PlayerScreen(
                                             Text(
                                                 text = video.channelTitle,
                                                 style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.SemiBold
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
-                                                text = "${video.views} views • ${video.ageRating.name}",
+                                                text = "${video.views} views • ${formatPlayerAgeLabel(video.ageRating)}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -447,12 +357,12 @@ fun PlayerScreen(
                                             },
                                             modifier = Modifier
                                                 .clip(CircleShape)
-                                                .background(SurfaceLightDark)
+                                                .background(MaterialTheme.colorScheme.surfaceVariant)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.PlaylistAdd,
                                                 contentDescription = "Save to Library List",
-                                                tint = Color.White
+                                                tint = MaterialTheme.colorScheme.onSurface
                                             )
                                         }
 
@@ -464,12 +374,12 @@ fun PlayerScreen(
                                         onClick = { viewModel.toggleFavorite() },
                                         modifier = Modifier
                                             .clip(CircleShape)
-                                            .background(SurfaceLightDark)
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
                                     ) {
                                         Icon(
                                             imageVector = if (state.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                             contentDescription = "Favorite",
-                                            tint = if (state.isFavorite) PinkPrimary else Color.White
+                                            tint = if (state.isFavorite) PinkPrimary else MaterialTheme.colorScheme.onSurface
                                         )
                                     }
                                 }
@@ -480,7 +390,7 @@ fun PlayerScreen(
                                         onClick = { showToddlerRestartDialog = true },
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF4CC9F0))
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PinkPrimary)
                                     ) {
                                         Icon(imageVector = Icons.Default.Refresh, contentDescription = null)
                                         Spacer(modifier = Modifier.width(8.dp))
@@ -492,7 +402,7 @@ fun PlayerScreen(
                                     Spacer(modifier = Modifier.height(14.dp))
                                     Card(
                                         shape = RoundedCornerShape(12.dp),
-                                        colors = CardDefaults.cardColors(containerColor = SurfaceLightDark)
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                                     ) {
                                         Text(
                                             text = video.description,
@@ -781,7 +691,7 @@ fun ScreenTimeLimitExceededView(
             text = "Screen Time is Up!",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
-            color = Color.White
+            color = MaterialTheme.colorScheme.onBackground
         )
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -808,42 +718,4 @@ private tailrec fun Context.findPlayerActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findPlayerActivity()
     else -> null
-}
-
-@Composable
-private fun InattentionPausedOverlay(
-    awaySeconds: Int,
-    onResumeClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .background(Color(0xE60B1120))
-            .clickable(onClick = onResumeClick)
-            .padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(
-            text = "Are you still watching?",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "Video stopped after ${awaySeconds}s with no viewer detected.",
-            style = MaterialTheme.typography.bodySmall,
-            color = Color(0xFF94A3B8),
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(14.dp))
-        Button(
-            onClick = onResumeClick,
-            colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
-        ) {
-            Text("Resume Watching", color = Color.White, fontWeight = FontWeight.Bold)
-        }
-    }
 }

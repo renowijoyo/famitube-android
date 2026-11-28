@@ -23,13 +23,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.famitube.app.data.local.ParentalPreferences
-import com.famitube.app.data.remote.NetworkModule
 import com.famitube.app.data.repository.FamiTubeRepository
 import com.famitube.app.ui.theme.PinkPrimary
-import com.famitube.app.ui.theme.SurfaceDark
-import com.famitube.app.ui.theme.SurfaceLightDark
-import com.famitube.app.ui.theme.YellowWarning
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -46,9 +41,6 @@ fun ParentalSettingsScreen(
     var dailyLimit by remember { mutableIntStateOf(prefs.dailyLimitMinutes) }
     var limitHours by remember { mutableIntStateOf((prefs.dailyLimitMinutes / 60).coerceIn(0, 12)) }
     var limitMinutes by remember { mutableIntStateOf((prefs.dailyLimitMinutes % 60).coerceIn(0, 59)) }
-    var attentionTracking by remember { mutableStateOf(prefs.attentionTrackingEnabled) }
-    var attentionPauseSeconds by remember { mutableIntStateOf(prefs.attentionPauseSeconds) }
-    var attentionMinWatchPercent by remember { mutableIntStateOf(prefs.attentionMinWatchPercent) }
     var selectedAge by remember { mutableStateOf(prefs.selectedAgeFilter) }
     var contentLanguage by remember { mutableStateOf(prefs.contentLanguage) }
     var cultureMode by remember { mutableStateOf(prefs.cultureMode) }
@@ -56,17 +48,12 @@ fun ParentalSettingsScreen(
     var toddlerCooldownMinutes by remember { mutableIntStateOf(prefs.toddlerCooldownMinutes) }
     var toddlerEnabledTopics by remember { mutableStateOf(prefs.toddlerEnabledTopics.toSet()) }
     var newPin by remember { mutableStateOf(prefs.parentPin) }
-    var customStarsInput by remember { mutableStateOf("") }
-    var isTestingConnection by remember { mutableStateOf(false) }
-    val starPointsManager = repository.getStarPointsManager()
-    val starBalance by (starPointsManager?.starBalanceFlow?.collectAsState()
-        ?: remember { mutableIntStateOf(0) })
 
     val ageOptions = listOf(
-        "TODDLER" to "Tier 1: Toddler TV (Ages 1.5–3)",
-        "YOUNG_KIDS" to "Tier 2: Young Kids (Ages 4–6)",
-        "OLDER_KIDS" to "Tier 3: Older Kids (Ages 7+)",
-        "ALL" to "All Ages / Pre-Teens (12+)"
+        "TODDLER" to "Tier 1: Toddler TV (1.5–3)",
+        "YOUNG_KIDS" to "Tier 2: Young Kids (4–6)",
+        "OLDER_KIDS" to "Tier 3: Older Kids (7+)",
+        "ALL" to "All Ages"
     )
 
     Scaffold(
@@ -190,205 +177,9 @@ fun ParentalSettingsScreen(
                         Text("Reset Today's Time")
                     }
                 }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Camera Attention Check",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Tracks on-device whether the video is being watched vs. playing unattended.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = attentionTracking,
-                        onCheckedChange = { enabled ->
-                            attentionTracking = enabled
-                            prefs.attentionTrackingEnabled = enabled
-                        },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = PinkPrimary)
-                    )
-                }
-
-                if (attentionTracking) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Auto-stop video if no viewer detected for:",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(10, 15, 30, 60).forEach { secs ->
-                            val isSel = attentionPauseSeconds == secs
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSel) PinkPrimary else MaterialTheme.colorScheme.surfaceVariant)
-                                    .clickable {
-                                        attentionPauseSeconds = secs
-                                        prefs.attentionPauseSeconds = secs
-                                    }
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "${secs}s",
-                                    color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = "Minimum viewed % to earn badge & stars:",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(50, 70, 80, 90).forEach { pct ->
-                            val isSel = attentionMinWatchPercent == pct
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSel) PinkPrimary else MaterialTheme.colorScheme.surfaceVariant)
-                                    .clickable {
-                                        attentionMinWatchPercent = pct
-                                        prefs.attentionMinWatchPercent = pct
-                                    }
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "${pct}%",
-                                    color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
-                                )
-                            }
-                        }
-                    }
-                }
             }
 
-            // 2. Star Points Rewards
-            SettingsSectionCard(title = "Star Points Rewards") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Reward your child with Stars for video requests & perks.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(YellowWarning.copy(alpha = 0.18f))
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = "⭐ $starBalance",
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 14.sp,
-                            color = YellowWarning
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(10, 25, 50, 100).forEach { gift ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(SurfaceLightDark)
-                                .clickable {
-                                    repository.awardStarsFromParent(gift, "Gift from Parent (+$gift ⭐)")
-                                    Toast.makeText(context, "Gave +$gift ⭐ to child!", Toast.LENGTH_SHORT).show()
-                                }
-                                .padding(vertical = 10.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "+$gift ⭐",
-                                color = YellowWarning,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = customStarsInput,
-                        onValueChange = { input ->
-                            if (input.all { it.isDigit() } && input.length <= 4) {
-                                customStarsInput = input
-                            }
-                        },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        label = { Text("Custom Stars") },
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Button(
-                        onClick = {
-                            val amount = customStarsInput.toIntOrNull() ?: 0
-                            if (amount > 0) {
-                                repository.awardStarsFromParent(amount, "Gift from Parent (+$amount ⭐)")
-                                customStarsInput = ""
-                                Toast.makeText(context, "Gave +$amount ⭐ to child!", Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(context, "Enter a valid star amount", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
-                    ) {
-                        Text("Give Stars")
-                    }
-                }
-            }
-
-            // 3. Age Content Filter
+            // 2. Age Content Filter
             SettingsSectionCard(title = "Age Filter") {
                 Text(
                     text = "Filter videos shown in the app to match your child's age group.",
@@ -604,43 +395,11 @@ fun ParentalSettingsScreen(
                 }
             }
 
-            // 4. Backend Server Connection Status
-            SettingsSectionCard(title = "Backend Server Connection") {
-                Text(
-                    text = "Connected to FamiTube Cloud Studio.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Button(
-                    onClick = {
-                        scope.launch {
-                            isTestingConnection = true
-                            val test = repository.getAppConfig()
-                            isTestingConnection = false
-                            if (test.isSuccess) {
-                                Toast.makeText(context, "Connected successfully to FamiTube Backend!", Toast.LENGTH_LONG).show()
-                            } else {
-                                Toast.makeText(context, "Connection failed: ${test.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
-                ) {
-                    if (isTestingConnection) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White)
-                    } else {
-                        Text("Test Connection")
-                    }
-                }
-            }
-
-            // 5. Signed-In Child Session
-            SettingsSectionCard(title = "Child Account Session") {
+            // 4. Signed-In Account Session
+            SettingsSectionCard(title = "Account Session") {
                 val signedInEmail = prefs.loggedInEmail
                 val signedInName = prefs.loggedInName
+                val isParent = repository.isParentMode()
                 Text(
                     text = if (signedInEmail.isNotBlank()) {
                         "Signed in as ${signedInName.ifBlank { signedInEmail }} ($signedInEmail)"
@@ -655,7 +414,7 @@ fun ParentalSettingsScreen(
                     onClick = onLogout,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Sign Out Child Account", color = PinkPrimary)
+                    Text(if (isParent) "Sign Out" else "Sign Out Child Account", color = PinkPrimary)
                 }
             }
         }
@@ -672,10 +431,16 @@ fun SettingsSectionCard(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            content = content
-        )
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            content()
+        }
     }
 }
 

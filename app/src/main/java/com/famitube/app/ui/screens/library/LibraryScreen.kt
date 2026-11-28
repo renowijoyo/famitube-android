@@ -31,8 +31,6 @@ import com.famitube.app.data.model.KidPlaylistItem
 import com.famitube.app.data.repository.FamiTubeRepository
 import com.famitube.app.ui.theme.BlueSecondary
 import com.famitube.app.ui.theme.PinkPrimary
-import com.famitube.app.ui.theme.SurfaceDark
-import com.famitube.app.ui.theme.SurfaceLightDark
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
