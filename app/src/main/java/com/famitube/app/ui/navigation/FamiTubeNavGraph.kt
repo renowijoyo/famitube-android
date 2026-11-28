@@ -19,6 +19,7 @@ import com.famitube.app.ui.components.FamiTubeBottomBar
 import com.famitube.app.ui.components.ParentNavSection
 import com.famitube.app.ui.components.ParentalGateDialog
 import com.famitube.app.ui.components.QuickParentSheet
+import com.famitube.app.ui.components.ShareYouTubeApproveSheet
 import com.famitube.app.ui.screens.channels.ChannelDetailScreen
 import com.famitube.app.ui.screens.channels.ChannelsScreen
 import com.famitube.app.ui.screens.favorites.FavoritesScreen
@@ -54,10 +55,32 @@ fun FamiTubeNavGraph(
     var openAddChildImmediately by remember { mutableStateOf(false) }
     var showQuickParentPinGate by remember { mutableStateOf(false) }
     var showQuickParentSheet by remember { mutableStateOf(false) }
+    var pendingSharedText by remember { mutableStateOf<String?>(null) }
+    var showSharePinGate by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
     val ageFilter by prefs.ageFilterFlow.collectAsState()
+    val sharedTextFromIntent by repository.sharedTextFlow.collectAsState()
     val isSimpleMode = ageFilter == "TODDLER"
+
+    LaunchedEffect(sharedTextFromIntent) {
+        val text = sharedTextFromIntent ?: return@LaunchedEffect
+        if (repository.isParentMode()) {
+            pendingSharedText = text
+            repository.clearSharedText()
+        } else if (prefs.hasParentBackupSession()) {
+            pendingSharedText = text
+            showSharePinGate = true
+            repository.clearSharedText()
+        } else {
+            android.widget.Toast.makeText(
+                context,
+                "Sign in to a Parent account first to approve shared YouTube links.",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            repository.clearSharedText()
+        }
+    }
 
     val showBottomBar = currentRoute != null &&
         currentRoute != Screen.Login.route &&
@@ -498,6 +521,27 @@ fun FamiTubeNavGraph(
                         popUpTo(0) { inclusive = true }
                     }
                 }
+            )
+        }
+
+        if (showSharePinGate && pendingSharedText != null) {
+            ParentalGateDialog(
+                onDismiss = {
+                    showSharePinGate = false
+                    pendingSharedText = null
+                },
+                verifyPin = { pin -> prefs.verifyPin(pin) },
+                onSuccess = {
+                    showSharePinGate = false
+                }
+            )
+        }
+
+        if (!showSharePinGate && pendingSharedText != null) {
+            ShareYouTubeApproveSheet(
+                initialSharedText = pendingSharedText!!,
+                repository = repository,
+                onDismiss = { pendingSharedText = null }
             )
         }
     }

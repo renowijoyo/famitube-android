@@ -47,6 +47,10 @@ fun ParentalSettingsScreen(
     var toddlerLoopMinutes by remember { mutableIntStateOf(prefs.toddlerLoopMinutes) }
     var toddlerCooldownMinutes by remember { mutableIntStateOf(prefs.toddlerCooldownMinutes) }
     var toddlerEnabledTopics by remember { mutableStateOf(prefs.toddlerEnabledTopics.toSet()) }
+    var quietHoursEnabled by remember { mutableStateOf(prefs.quietHoursEnabled) }
+    var quietHoursStart by remember { mutableStateOf(prefs.quietHoursStart) }
+    var quietHoursEnd by remember { mutableStateOf(prefs.quietHoursEnd) }
+    var episodeLimit by remember { mutableIntStateOf(prefs.episodeLimitPerSession) }
     var newPin by remember { mutableStateOf(prefs.parentPin) }
 
     val ageOptions = listOf(
@@ -356,7 +360,95 @@ fun ParentalSettingsScreen(
                 }
             }
 
-            // 3. Security PIN
+            // 3. Bedtime Quiet Hours & Episode Auto-Stop
+            SettingsSectionCard(title = "Quiet Hours & Episode Auto-Stop") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Scheduled Quiet Hours", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Pauses playback with a calm sleeping screen during bedtime.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = quietHoursEnabled,
+                        onCheckedChange = {
+                            quietHoursEnabled = it
+                            prefs.quietHoursEnabled = it
+                        }
+                    )
+                }
+                if (quietHoursEnabled) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("19:30" to "06:30", "20:00" to "07:00", "21:00" to "07:00").forEach { (s, e) ->
+                            FilterChip(
+                                selected = quietHoursStart == s && quietHoursEnd == e,
+                                onClick = {
+                                    quietHoursStart = s
+                                    quietHoursEnd = e
+                                    prefs.quietHoursStart = s
+                                    prefs.quietHoursEnd = e
+                                },
+                                label = { Text("$s–$e", fontSize = 11.sp) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = quietHoursStart,
+                            onValueChange = {
+                                quietHoursStart = it
+                                prefs.quietHoursStart = it
+                            },
+                            label = { Text("Start (HH:mm)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = quietHoursEnd,
+                            onValueChange = {
+                                quietHoursEnd = it
+                                prefs.quietHoursEnd = it
+                            },
+                            label = { Text("End (HH:mm)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                Text("Stop After N Videos (Per Session)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "Finishes the current episode before pausing so kids aren't cut off mid-video.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0 to "Off", 1 to "1", 2 to "2", 3 to "3", 5 to "5").forEach { (cnt, label) ->
+                        FilterChip(
+                            selected = episodeLimit == cnt,
+                            onClick = {
+                                episodeLimit = cnt
+                                prefs.episodeLimitPerSession = cnt
+                            },
+                            label = { Text(label, fontSize = 12.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            // 4. Security PIN
             SettingsSectionCard(title = "Parent Security PIN") {
                 Text(
                     text = "This 4-digit PIN is required to open parental controls.",

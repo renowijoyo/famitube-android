@@ -55,6 +55,12 @@ class ParentalPreferences(context: Context) {
         private const val KEY_TODDLER_COOLDOWN_UNTIL_MS = "toddler_cooldown_until_ms"
         private const val KEY_TODDLER_SESSION_SECS = "toddler_session_secs"
         private const val KEY_TODDLER_PLAYHEADS = "toddler_playheads_json"
+        private const val KEY_QUIET_HOURS_ENABLED = "quiet_hours_enabled"
+        private const val KEY_QUIET_HOURS_START = "quiet_hours_start"
+        private const val KEY_QUIET_HOURS_END = "quiet_hours_end"
+        private const val KEY_QUIET_HOURS_SNOOZE_UNTIL = "quiet_hours_snooze_until"
+        private const val KEY_EPISODE_LIMIT_PER_SESSION = "episode_limit_per_session"
+        private const val KEY_SESSION_EPISODES_WATCHED = "session_episodes_watched"
 
         val DEFAULT_TODDLER_TOPICS = listOf(
             "Music & Rhymes",
@@ -245,6 +251,75 @@ class ParentalPreferences(context: Context) {
         }
     }
 
+    var quietHoursEnabled: Boolean
+        get() = prefs.getBoolean(KEY_QUIET_HOURS_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_QUIET_HOURS_ENABLED, value).apply()
+
+    var quietHoursStart: String
+        get() = prefs.getString(KEY_QUIET_HOURS_START, "20:00") ?: "20:00"
+        set(value) = prefs.edit().putString(KEY_QUIET_HOURS_START, normalizeTimeHm(value, "20:00")).apply()
+
+    var quietHoursEnd: String
+        get() = prefs.getString(KEY_QUIET_HOURS_END, "07:00") ?: "07:00"
+        set(value) = prefs.edit().putString(KEY_QUIET_HOURS_END, normalizeTimeHm(value, "07:00")).apply()
+
+    var quietHoursSnoozeUntilMs: Long
+        get() = prefs.getLong(KEY_QUIET_HOURS_SNOOZE_UNTIL, 0L)
+        set(value) = prefs.edit().putLong(KEY_QUIET_HOURS_SNOOZE_UNTIL, value).apply()
+
+    var episodeLimitPerSession: Int
+        get() = prefs.getInt(KEY_EPISODE_LIMIT_PER_SESSION, 0).coerceIn(0, 20)
+        set(value) = prefs.edit().putInt(KEY_EPISODE_LIMIT_PER_SESSION, value.coerceIn(0, 20)).apply()
+
+    var sessionEpisodesWatched: Int
+        get() = prefs.getInt(KEY_SESSION_EPISODES_WATCHED, 0).coerceAtLeast(0)
+        set(value) = prefs.edit().putInt(KEY_SESSION_EPISODES_WATCHED, value.coerceAtLeast(0)).apply()
+
+    private fun normalizeTimeHm(raw: String, fallback: String): String {
+        val s = raw.trim()
+        return if (Regex("^([01]\\d|2[0-3]):([0-5]\\d)$").matches(s)) s else fallback
+    }
+
+    private fun parseHmMinutes(hm: String): Int {
+        val parts = hm.split(":")
+        val h = parts.getOrNull(0)?.toIntOrNull() ?: return 0
+        val m = parts.getOrNull(1)?.toIntOrNull() ?: return 0
+        return h * 60 + m
+    }
+
+    fun isCurrentlyQuietHours(): Boolean {
+        if (!quietHoursEnabled) return false
+        if (quietHoursSnoozeUntilMs > System.currentTimeMillis()) return false
+        val cal = java.util.Calendar.getInstance()
+        val nowMins = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+        val startMins = parseHmMinutes(quietHoursStart)
+        val endMins = parseHmMinutes(quietHoursEnd)
+        return if (startMins > endMins) {
+            nowMins >= startMins || nowMins < endMins
+        } else if (startMins < endMins) {
+            nowMins in startMins until endMins
+        } else {
+            false
+        }
+    }
+
+    fun snoozeQuietHoursTwoHours() {
+        quietHoursSnoozeUntilMs = System.currentTimeMillis() + 2L * 60L * 60L * 1000L
+    }
+
+    fun isEpisodeLimitReached(): Boolean {
+        val limit = episodeLimitPerSession
+        return limit > 0 && sessionEpisodesWatched >= limit
+    }
+
+    fun recordEpisodeCompleted() {
+        sessionEpisodesWatched += 1
+    }
+
+    fun resetSessionEpisodes() {
+        sessionEpisodesWatched = 0
+    }
+
     fun applyChildProfilePrefs(child: ParentChildDto) {
         selectedAgeFilter = child.ageRating.ifBlank { "ALL" }
         dailyLimitMinutes = child.dailyLimitMinutes
@@ -257,6 +332,11 @@ class ParentalPreferences(context: Context) {
             toddlerEnabledTopics = child.toddlerEnabledTopics
         }
         toddlerHiddenVideoIds = child.toddlerHiddenVideoIds
+        quietHoursEnabled = child.quietHoursEnabled
+        quietHoursStart = child.quietHoursStart
+        quietHoursEnd = child.quietHoursEnd
+        episodeLimitPerSession = child.episodeLimitPerSession
+        sessionEpisodesWatched = 0
         val cooldownMs = child.toddlerCooldownUntil?.let { raw ->
             try {
                 java.time.Instant.parse(raw).toEpochMilli()

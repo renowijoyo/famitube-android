@@ -121,6 +121,36 @@ fun QuickParentSheet(
                 }
             }
 
+            if (prefs.isCurrentlyQuietHours()) {
+                OutlinedButton(
+                    onClick = {
+                        prefs.snoozeQuietHoursTwoHours()
+                        Toast.makeText(context, "Quiet Hours snoozed for 2 hours ☀️", Toast.LENGTH_SHORT).show()
+                        onDismiss()
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("🌙 Snooze Quiet Hours (2h)", color = BlueSecondary, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            if (prefs.episodeLimitPerSession > 0) {
+                OutlinedButton(
+                    onClick = {
+                        prefs.resetSessionEpisodes()
+                        Toast.makeText(context, "Session episode counter reset", Toast.LENGTH_SHORT).show()
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "🎬 Reset Episode Limit (${prefs.sessionEpisodesWatched}/${prefs.episodeLimitPerSession})",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
             if (isToddler) {
                 OutlinedButton(
                     onClick = {

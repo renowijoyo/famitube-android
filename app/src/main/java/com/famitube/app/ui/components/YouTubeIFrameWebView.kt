@@ -33,11 +33,13 @@ fun YouTubeIFramePlayer(
     controls: Boolean = true,
     startSeconds: Int = 0,
     isPaused: Boolean = false,
+    onVideoEnded: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
+    val latestOnVideoEnded by rememberUpdatedState(onVideoEnded)
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var loadedConfigKey by remember { mutableStateOf<String?>(null) }
     var customView by remember { mutableStateOf<View?>(null) }
@@ -166,6 +168,17 @@ fun YouTubeIFramePlayer(
                     }
                 }
                 webViewRef = this
+                addJavascriptInterface(
+                    object {
+                        @android.webkit.JavascriptInterface
+                        fun onStateChanged(stateCode: Int) {
+                            if (stateCode == 0) {
+                                post { latestOnVideoEnded?.invoke() }
+                            }
+                        }
+                    },
+                    "FamiTubeBridge"
+                )
                 val origin = "https://${ctx.packageName}"
                 loadedConfigKey = "$videoId:$startSeconds:$controls"
                 val html = buildYouTubeEmbedHtml(
@@ -216,6 +229,42 @@ private fun buildYouTubeEmbedHtml(
             referrerpolicy="strict-origin-when-cross-origin"
             allowfullscreen>
           </iframe>
+          <script>
+            (function() {
+              var iframe = document.getElementById('yt-player');
+              var notifiedEnd = false;
+              function subscribeYtEvents() {
+                try {
+                  if (iframe && iframe.contentWindow) {
+                    iframe.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*');
+                  }
+                } catch (e) {}
+              }
+              if (iframe) {
+                iframe.addEventListener('load', function() {
+                  subscribeYtEvents();
+                  setTimeout(subscribeYtEvents, 800);
+                });
+              }
+              window.addEventListener('message', function(evt) {
+                if (!evt || !evt.data) return;
+                try {
+                  var msg = typeof evt.data === 'string' ? JSON.parse(evt.data) : evt.data;
+                  var state = null;
+                  if (msg && msg.event === 'infoDelivery' && msg.info && typeof msg.info.playerState === 'number') {
+                    state = msg.info.playerState;
+                  } else if (msg && msg.event === 'onStateChange' && typeof msg.info === 'number') {
+                    state = msg.info;
+                  }
+                  if (state === 1) notifiedEnd = false;
+                  if (state === 0 && !notifiedEnd && window.FamiTubeBridge) {
+                    notifiedEnd = true;
+                    window.FamiTubeBridge.onStateChanged(0);
+                  }
+                } catch (e) {}
+              });
+            })();
+          </script>
         </body>
         </html>
     """.trimIndent()

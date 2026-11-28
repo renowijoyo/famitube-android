@@ -20,6 +20,8 @@ data class PlayerUiState(
     val video: VideoDetailResponse? = null,
     val isFavorite: Boolean = false,
     val isLimitExceeded: Boolean = false,
+    val isQuietHoursActive: Boolean = false,
+    val isEpisodeLimitReached: Boolean = false,
     val remainingMinutes: Int = 45,
     val errorMessage: String? = null
 )
@@ -44,15 +46,20 @@ class PlayerViewModel(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
 
-            val isExceeded = repository.getPreferences().isDailyLimitExceeded()
-            val remaining = repository.getPreferences().getRemainingMinutes()
+            val prefs = repository.getPreferences()
+            val isExceeded = prefs.isDailyLimitExceeded()
+            val isQuiet = prefs.isCurrentlyQuietHours()
+            val isEpisodeDone = prefs.isEpisodeLimitReached()
+            val remaining = prefs.getRemainingMinutes()
             val isFav = repository.isFavorite(videoId)
 
-            if (isExceeded) {
+            if (isExceeded || isQuiet || isEpisodeDone) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
-                    isLimitExceeded = true,
-                    remainingMinutes = 0
+                    isLimitExceeded = isExceeded,
+                    isQuietHoursActive = isQuiet,
+                    isEpisodeLimitReached = isEpisodeDone,
+                    remainingMinutes = if (isExceeded) 0 else remaining
                 )
                 return@launch
             }
@@ -113,21 +120,40 @@ class PlayerViewModel(
         timerJob = viewModelScope.launch {
             while (isActive) {
                 delay(5000) // tick every 5 seconds
-                repository.getPreferences().addUsedWatchTime(5)
-                val remaining = repository.getPreferences().getRemainingMinutes()
-                val isExceeded = repository.getPreferences().isDailyLimitExceeded()
+                val prefs = repository.getPreferences()
+                prefs.addUsedWatchTime(5)
+                val remaining = prefs.getRemainingMinutes()
+                val isExceeded = prefs.isDailyLimitExceeded()
+                val isQuiet = prefs.isCurrentlyQuietHours()
 
                 _uiState.value = _uiState.value.copy(
                     remainingMinutes = remaining,
-                    isLimitExceeded = isExceeded
+                    isLimitExceeded = isExceeded,
+                    isQuietHoursActive = isQuiet
                 )
 
-                if (isExceeded) {
+                if (isExceeded || isQuiet) {
                     break
                 }
             }
         }
     }
+
+    fun onVideoPlaybackEnded() {
+        val prefs = repository.getPreferences()
+        prefs.recordEpisodeCompleted()
+        if (prefs.isEpisodeLimitReached()) {
+            timerJob?.cancel()
+            _uiState.value = _uiState.value.copy(isEpisodeLimitReached = true)
+        }
+    }
+
+    fun getQuietHoursLabel(): String {
+        val prefs = repository.getPreferences()
+        return "${prefs.quietHoursStart} – ${prefs.quietHoursEnd}"
+    }
+
+    fun getEpisodeLimitCount(): Int = repository.getPreferences().episodeLimitPerSession
 
     fun toggleFavorite() {
         val newFav = repository.toggleFavorite(videoId)

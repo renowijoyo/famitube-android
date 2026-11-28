@@ -38,8 +38,10 @@ import com.famitube.app.data.model.KidActivityHistoryData
 import com.famitube.app.data.model.PairCodeDto
 import com.famitube.app.data.model.ParentChildDto
 import com.famitube.app.data.model.ParentVideoRequestDto
+import com.famitube.app.data.model.WeeklyInsightsDataDto
 import com.famitube.app.data.model.displaySubtitle
 import com.famitube.app.data.repository.FamiTubeRepository
+import com.famitube.app.ui.components.ShareYouTubeApproveSheet
 import com.famitube.app.ui.components.YouTubeIFramePlayer
 import com.famitube.app.ui.theme.BlueSecondary
 import com.famitube.app.ui.theme.GreenSuccess
@@ -70,6 +72,7 @@ fun ParentDashboardScreen(
     var children by remember { mutableStateOf<List<ParentChildDto>>(emptyList()) }
     var videoRequests by remember { mutableStateOf<List<ParentVideoRequestDto>>(emptyList()) }
     var globalControls by remember { mutableStateOf(GlobalParentalControlsDto()) }
+    var weeklyInsights by remember { mutableStateOf<WeeklyInsightsDataDto?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     var isAddingChild by remember { mutableStateOf(onOpenAddChildImmediately) }
@@ -81,6 +84,7 @@ fun ParentDashboardScreen(
     var pairCodeDialog by remember { mutableStateOf<PairCodeDto?>(null) }
     var isGeneratingPairCodeForId by remember { mutableStateOf<String?>(null) }
     var isSwitchingChildId by remember { mutableStateOf<String?>(null) }
+    var showShareYouTubeSheet by remember { mutableStateOf(false) }
 
     fun loadDashboard() {
         scope.launch {
@@ -89,14 +93,17 @@ fun ParentDashboardScreen(
             val childrenDef = async { repository.getParentChildren() }
             val requestsDef = async { repository.getParentVideoRequests() }
             val globalDef = async { repository.getParentGlobalControls() }
+            val insightsDef = async { repository.getParentWeeklyInsights() }
             val cRes = childrenDef.await()
             val rRes = requestsDef.await()
             val gRes = globalDef.await()
+            val iRes = insightsDef.await()
             cRes.onSuccess { children = it }
                 .onFailure { errorMessage = it.message }
             rRes.onSuccess { videoRequests = it }
                 .onFailure { if (errorMessage == null) errorMessage = it.message }
             gRes.onSuccess { globalControls = it }
+            iRes.onSuccess { weeklyInsights = it }
             isLoading = false
         }
     }
@@ -321,6 +328,7 @@ fun ParentDashboardScreen(
                     0 -> VideoRequestsTab(
                         requests = videoRequests,
                         busyRequestId = busyRequestId,
+                        onOpenShareApprove = { showShareYouTubeSheet = true },
                         onPreviewVideo = { videoRequestToPreview = it },
                         onDecide = { requestId, decision ->
                             busyRequestId = requestId
@@ -349,6 +357,7 @@ fun ParentDashboardScreen(
 
                     1 -> MyKidsTab(
                         children = children,
+                        weeklyInsights = weeklyInsights,
                         isGeneratingPairCodeForId = isGeneratingPairCodeForId,
                         isSwitchingChildId = isSwitchingChildId,
                         onAddChild = { isAddingChild = true },
@@ -524,51 +533,100 @@ fun ParentDashboardScreen(
             }
         )
     }
+
+    if (showShareYouTubeSheet) {
+        ShareYouTubeApproveSheet(
+            initialSharedText = "",
+            repository = repository,
+            onDismiss = { showShareYouTubeSheet = false },
+            onApproved = { loadDashboard() }
+        )
+    }
 }
 
 @Composable
 private fun VideoRequestsTab(
     requests: List<ParentVideoRequestDto>,
     busyRequestId: String?,
+    onOpenShareApprove: () -> Unit,
     onPreviewVideo: (ParentVideoRequestDto) -> Unit,
     onDecide: (String, String) -> Unit
 ) {
-    if (requests.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(32.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    imageVector = Icons.Default.CheckCircleOutline,
-                    contentDescription = null,
-                    tint = GreenSuccess,
-                    modifier = Modifier.size(56.dp)
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "No Video Requests Yet",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "When your child searches YouTube for a new video, their request will appear here for approval.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        return
-    }
-
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = PinkPrimary.copy(alpha = 0.08f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenShareApprove() }
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(PinkPrimary),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Approve a YouTube Video or @Channel",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Paste a link here — or tap Share → FamiTube from the YouTube app",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        if (requests.isEmpty()) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 40.dp, horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircleOutline,
+                            contentDescription = null,
+                            tint = GreenSuccess,
+                            modifier = Modifier.size(56.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "No Pending Requests",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "When your child searches YouTube for a new video, their request will appear here for approval.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
         items(requests, key = { it.id }) { req ->
             val isPending = req.status == "PENDING"
             val statusColor = when (req.status) {
@@ -821,6 +879,7 @@ private fun ParentVideoPreviewDialog(
 @Composable
 private fun MyKidsTab(
     children: List<ParentChildDto>,
+    weeklyInsights: WeeklyInsightsDataDto? = null,
     isGeneratingPairCodeForId: String? = null,
     isSwitchingChildId: String? = null,
     onAddChild: () -> Unit,
@@ -876,6 +935,11 @@ private fun MyKidsTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        weeklyInsights?.let { insights ->
+            item(key = "weekly_insights_summary") {
+                WeeklyInsightsCard(insights = insights)
+            }
+        }
         items(children, key = { it.id }) { child ->
             val ageText = when (child.ageRating.uppercase()) {
                 "TODDLER" -> "Toddlers (1.5–3)"
@@ -996,6 +1060,60 @@ private fun MyKidsTab(
 }
 
 @Composable
+private fun WeeklyInsightsCard(insights: WeeklyInsightsDataDto) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = BlueSecondary.copy(alpha = 0.08f))
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Default.Insights, contentDescription = null, tint = BlueSecondary, modifier = Modifier.size(18.dp))
+                    Text("This Week's Family Insights", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    text = "${insights.summary.totalVideosWatched7d} watched",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = BlueSecondary
+                )
+            }
+            if (insights.children.isEmpty() || insights.summary.totalVideosWatched7d == 0) {
+                Text(
+                    text = "Topic preferences and approved video counts from the past 7 days will appear here once your kids watch.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                insights.children.forEach { childStat ->
+                    val topicsSummary = if (childStat.topTopics.isEmpty()) {
+                        "No watch activity yet"
+                    } else {
+                        childStat.topTopics.joinToString(" • ") { "${it.topic} (${it.percent}%)" }
+                    }
+                    Text(
+                        text = "${childStat.childName} (${childStat.videosWatched7d} vids): $topicsSummary",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                if (!insights.allowWeeklyInsights) {
+                    Text(
+                        text = "Showing top topic per child (Free). Family Pass unlocks full topic & channel breakdowns.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PinkPrimary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ControlsTab(
     repository: FamiTubeRepository,
     globalControls: GlobalParentalControlsDto,
@@ -1012,6 +1130,10 @@ private fun ControlsTab(
     var ytRequireApproval by remember(globalControls) { mutableStateOf(globalControls.searchRequireApproval) }
     var contentLanguage by remember(globalControls) { mutableStateOf(globalControls.contentLanguage) }
     var cultureMode by remember(globalControls) { mutableStateOf(globalControls.cultureMode) }
+    var quietHoursEnabled by remember(globalControls) { mutableStateOf(globalControls.quietHoursEnabled) }
+    var quietHoursStart by remember(globalControls) { mutableStateOf(globalControls.quietHoursStart) }
+    var quietHoursEnd by remember(globalControls) { mutableStateOf(globalControls.quietHoursEnd) }
+    var episodeLimit by remember(globalControls) { mutableIntStateOf(globalControls.episodeLimitPerSession) }
     var isSaving by remember { mutableStateOf(false) }
 
     Column(
@@ -1111,6 +1233,57 @@ private fun ControlsTab(
                         )
                     }
                 }
+                HorizontalDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Scheduled Quiet Hours", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Show sleeping screen during bedtime", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = quietHoursEnabled, onCheckedChange = { quietHoursEnabled = it })
+                }
+                if (quietHoursEnabled) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("19:30" to "06:30", "20:00" to "07:00", "21:00" to "07:00").forEach { (s, e) ->
+                            FilterChip(
+                                selected = quietHoursStart == s && quietHoursEnd == e,
+                                onClick = { quietHoursStart = s; quietHoursEnd = e },
+                                label = { Text("$s–$e", fontSize = 11.sp) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = quietHoursStart,
+                            onValueChange = { quietHoursStart = it },
+                            label = { Text("Start (HH:mm)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = quietHoursEnd,
+                            onValueChange = { quietHoursEnd = it },
+                            label = { Text("End (HH:mm)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Text("Stop After N Videos (Per Session)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0 to "Off", 1 to "1", 2 to "2", 3 to "3", 5 to "5").forEach { (cnt, label) ->
+                        FilterChip(
+                            selected = episodeLimit == cnt,
+                            onClick = { episodeLimit = cnt },
+                            label = { Text(label, fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
                 Button(
                     onClick = {
                         isSaving = true
@@ -1122,7 +1295,11 @@ private fun ControlsTab(
                                 youtubeSearchEnabled = ytSearchEnabled,
                                 searchRequireApproval = ytRequireApproval,
                                 contentLanguage = contentLanguage,
-                                cultureMode = cultureMode
+                                cultureMode = cultureMode,
+                                quietHoursEnabled = quietHoursEnabled,
+                                quietHoursStart = quietHoursStart.ifBlank { "20:00" },
+                                quietHoursEnd = quietHoursEnd.ifBlank { "07:00" },
+                                episodeLimitPerSession = episodeLimit
                             )
                         ) { isSaving = false }
                     },
@@ -1540,6 +1717,10 @@ private fun EditChildControlsView(
     var contentLanguage by remember { mutableStateOf(child.contentLanguage) }
     var cultureMode by remember { mutableStateOf(child.cultureMode) }
     var religion by remember { mutableStateOf(child.religion) }
+    var quietHoursEnabled by remember { mutableStateOf(child.quietHoursEnabled) }
+    var quietHoursStart by remember { mutableStateOf(child.quietHoursStart) }
+    var quietHoursEnd by remember { mutableStateOf(child.quietHoursEnd) }
+    var episodeLimit by remember { mutableIntStateOf(child.episodeLimitPerSession) }
     var enabledTopics by remember {
         mutableStateOf(
             if (child.toddlerEnabledTopics.isNotEmpty()) child.toddlerEnabledTopics.toSet()
@@ -1577,6 +1758,10 @@ private fun EditChildControlsView(
                 "contentLanguage" to contentLanguage,
                 "cultureMode" to cultureMode,
                 "religion" to religion,
+                "quietHoursEnabled" to quietHoursEnabled,
+                "quietHoursStart" to quietHoursStart.ifBlank { "20:00" },
+                "quietHoursEnd" to quietHoursEnd.ifBlank { "07:00" },
+                "episodeLimitPerSession" to episodeLimit,
                 "toddlerEnabledTopics" to allToddlerTopics.filter { it in enabledTopics }
             )
         ) { err ->
@@ -1816,6 +2001,45 @@ private fun EditChildControlsView(
                 }
             }
 
+            Text("Quiet Hours & Episode Auto-Stop", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Scheduled Quiet Hours", style = MaterialTheme.typography.bodyMedium)
+                Switch(checked = quietHoursEnabled, onCheckedChange = { quietHoursEnabled = it })
+            }
+            if (quietHoursEnabled) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = quietHoursStart,
+                        onValueChange = { quietHoursStart = it },
+                        label = { Text("Start (HH:mm)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = quietHoursEnd,
+                        onValueChange = { quietHoursEnd = it },
+                        label = { Text("End (HH:mm)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            Text("Stop After N Videos", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(0 to "Off", 1 to "1", 2 to "2", 3 to "3", 5 to "5").forEach { (cnt, label) ->
+                    FilterChip(
+                        selected = episodeLimit == cnt,
+                        onClick = { episodeLimit = cnt },
+                        label = { Text(label, fontSize = 11.sp) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
             Text("Faith & Religious Content Filter", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             Text(
                 "Optional faith filter. If None, videos and stories with religious themes are completely hidden.",
@@ -1872,7 +2096,11 @@ private fun EditChildControlsView(
                             "dailyLimitMinutes" to null,
                             "ageRating" to null,
                             "religion" to null,
-                            "youtubeSearchEnabled" to null
+                            "youtubeSearchEnabled" to null,
+                            "quietHoursEnabled" to null,
+                            "quietHoursStart" to null,
+                            "quietHoursEnd" to null,
+                            "episodeLimitPerSession" to null
                         )
                     ) { err ->
                         isSaving = false

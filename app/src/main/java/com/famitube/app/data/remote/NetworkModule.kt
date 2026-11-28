@@ -19,8 +19,9 @@ object NetworkModule {
         }
         OkHttpClient.Builder()
             .addInterceptor { chain ->
-                val reqBuilder = chain.request().newBuilder()
-                if (currentAuthToken.isNotBlank()) {
+                val req = chain.request()
+                val reqBuilder = req.newBuilder()
+                if (req.header("Authorization") == null && currentAuthToken.isNotBlank()) {
                     reqBuilder.addHeader("Authorization", "Bearer $currentAuthToken")
                 }
                 chain.proceed(reqBuilder.build())

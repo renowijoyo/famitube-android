@@ -7,9 +7,11 @@ import com.famitube.app.data.model.*
 import com.famitube.app.data.remote.FamiTubeApiService
 import com.famitube.app.data.remote.NetworkModule
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 class FamiTubeRepository(
     private val preferences: ParentalPreferences
@@ -17,10 +19,24 @@ class FamiTubeRepository(
     private val _oauthCallbackFlow = MutableSharedFlow<Uri>(replay = 1, extraBufferCapacity = 4)
     val oauthCallbackFlow: SharedFlow<Uri> = _oauthCallbackFlow.asSharedFlow()
 
+    private val _sharedTextFlow = MutableStateFlow<String?>(null)
+    val sharedTextFlow: StateFlow<String?> = _sharedTextFlow.asStateFlow()
+
     init {
         if (preferences.authToken.isNotBlank()) {
             NetworkModule.updateAuthToken(preferences.authToken)
         }
+    }
+
+    fun emitSharedText(text: String) {
+        val clean = text.trim()
+        if (clean.isNotBlank()) {
+            _sharedTextFlow.value = clean
+        }
+    }
+
+    fun clearSharedText() {
+        _sharedTextFlow.value = null
     }
 
     fun emitOAuthCallback(uri: Uri) {
@@ -819,14 +835,89 @@ class FamiTubeRepository(
         }
     }
 
-    suspend fun getParentChildren(): Result<List<ParentChildDto>> {
+    private fun resolveParentAuthHeader(useBackupParentAuth: Boolean): String? {
+        if (!preferences.isParentAccount() && useBackupParentAuth && preferences.hasParentBackupSession()) {
+            return "Bearer ${preferences.parentBackupToken}"
+        }
+        return null
+    }
+
+    suspend fun getParentChildren(useBackupParentAuth: Boolean = false): Result<List<ParentChildDto>> {
         return try {
-            val res = api.getParentChildren()
+            val res = api.getParentChildren(resolveParentAuthHeader(useBackupParentAuth))
             if (res.success && res.data != null) {
                 preferences.saveCachedChildren(res.data)
                 Result.success(res.data)
             } else {
                 Result.failure(Exception(res.message ?: "Failed to load child accounts"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun previewSharedYouTube(sharedText: String): Result<YouTubeSharePreviewDto> {
+        return try {
+            val response = api.previewYouTubeShare(
+                body = YouTubeSharePreviewRequest(sharedText.trim()),
+                authHeader = resolveParentAuthHeader(true)
+            )
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true && body.data != null) {
+                Result.success(body.data)
+            } else {
+                val errBody = response.errorBody()?.string()
+                val errMsg = try {
+                    Gson().fromJson(errBody, ApiResponse::class.java)?.message
+                } catch (_: Exception) {
+                    null
+                }
+                Result.failure(Exception(errMsg ?: body?.message ?: "Could not preview YouTube link"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun quickApproveSharedYouTube(
+        sharedText: String,
+        childIds: List<String>,
+        trustLevel: String = "TRUSTED"
+    ): Result<QuickApproveYouTubeResultDto> {
+        return try {
+            val response = api.quickApproveYouTube(
+                body = QuickApproveYouTubeRequest(
+                    sharedText = sharedText.trim(),
+                    childIds = childIds,
+                    trustLevel = trustLevel
+                ),
+                authHeader = resolveParentAuthHeader(true)
+            )
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true && body.data != null) {
+                Result.success(body.data)
+            } else {
+                val errBody = response.errorBody()?.string()
+                val errMsg = try {
+                    Gson().fromJson(errBody, ApiResponse::class.java)?.message
+                } catch (_: Exception) {
+                    null
+                }
+                Result.failure(Exception(errMsg ?: body?.message ?: "Failed to approve YouTube link"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getParentWeeklyInsights(): Result<WeeklyInsightsDataDto> {
+        return try {
+            val response = api.getParentWeeklyInsights()
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true && body.data != null) {
+                Result.success(body.data)
+            } else {
+                Result.failure(Exception(body?.message ?: "Failed to load weekly insights"))
             }
         } catch (e: Exception) {
             Result.failure(e)

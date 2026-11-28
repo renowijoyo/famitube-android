@@ -412,6 +412,10 @@ data class ParentChildDto(
     @SerializedName("toddlerHiddenVideoIds") val toddlerHiddenVideoIds: List<String> = emptyList(),
     @SerializedName("toddlerCooldownUntil") val toddlerCooldownUntil: String? = null,
     @SerializedName("religion") val religion: String? = null,
+    @SerializedName("quietHoursEnabled") val quietHoursEnabled: Boolean = false,
+    @SerializedName("quietHoursStart") val quietHoursStart: String = "20:00",
+    @SerializedName("quietHoursEnd") val quietHoursEnd: String = "07:00",
+    @SerializedName("episodeLimitPerSession") val episodeLimitPerSession: Int = 0,
     @SerializedName("overrides") val overrides: Map<String, Any?> = emptyMap(),
     @SerializedName("isPasswordless") val isPasswordless: Boolean = false,
     @SerializedName("createdAt") val createdAt: String = ""
@@ -452,7 +456,76 @@ data class GlobalParentalControlsDto(
     @SerializedName("searchRequireApproval") val searchRequireApproval: Boolean = true,
     @SerializedName("contentLanguage") val contentLanguage: String = "all",
     @SerializedName("cultureMode") val cultureMode: String = "GLOBAL",
-    @SerializedName("religion") val religion: String? = null
+    @SerializedName("religion") val religion: String? = null,
+    @SerializedName("quietHoursEnabled") val quietHoursEnabled: Boolean = false,
+    @SerializedName("quietHoursStart") val quietHoursStart: String = "20:00",
+    @SerializedName("quietHoursEnd") val quietHoursEnd: String = "07:00",
+    @SerializedName("episodeLimitPerSession") val episodeLimitPerSession: Int = 0
+)
+
+data class YouTubeSharePreviewRequest(
+    @SerializedName("sharedText") val sharedText: String
+)
+
+data class YouTubeSharePreviewDto(
+    @SerializedName("kind") val kind: String = "VIDEO",
+    @SerializedName("youtubeVideoId") val youtubeVideoId: String? = null,
+    @SerializedName("handle") val handle: String? = null,
+    @SerializedName("title") val title: String = "",
+    @SerializedName("channelTitle") val channelTitle: String = "",
+    @SerializedName("thumbnailUrl") val thumbnailUrl: String = "",
+    @SerializedName("sourceUrl") val sourceUrl: String = ""
+)
+
+data class QuickApproveYouTubeRequest(
+    @SerializedName("sharedText") val sharedText: String,
+    @SerializedName("childIds") val childIds: List<String> = emptyList(),
+    @SerializedName("trustLevel") val trustLevel: String = "TRUSTED"
+)
+
+data class QuickApproveYouTubeResultDto(
+    @SerializedName("kind") val kind: String = "VIDEO",
+    @SerializedName("youtubeVideoId") val youtubeVideoId: String? = null,
+    @SerializedName("handle") val handle: String? = null,
+    @SerializedName("title") val title: String = "",
+    @SerializedName("channelTitle") val channelTitle: String = "",
+    @SerializedName("thumbnailUrl") val thumbnailUrl: String = "",
+    @SerializedName("approvedChildNames") val approvedChildNames: List<String> = emptyList()
+)
+
+data class WeeklyTopicStatDto(
+    @SerializedName("topic") val topic: String = "",
+    @SerializedName("count") val count: Int = 0,
+    @SerializedName("percent") val percent: Int = 0
+)
+
+data class WeeklyChannelStatDto(
+    @SerializedName("channelTitle") val channelTitle: String = "",
+    @SerializedName("count") val count: Int = 0
+)
+
+data class WeeklyChildInsightDto(
+    @SerializedName("childId") val childId: String = "",
+    @SerializedName("childName") val childName: String = "",
+    @SerializedName("ageRating") val ageRating: String = "ALL",
+    @SerializedName("videosWatched7d") val videosWatched7d: Int = 0,
+    @SerializedName("approvedRequests7d") val approvedRequests7d: Int = 0,
+    @SerializedName("searches7d") val searches7d: Int = 0,
+    @SerializedName("topTopics") val topTopics: List<WeeklyTopicStatDto> = emptyList(),
+    @SerializedName("topChannels") val topChannels: List<WeeklyChannelStatDto> = emptyList()
+)
+
+data class WeeklySummaryDto(
+    @SerializedName("totalVideosWatched7d") val totalVideosWatched7d: Int = 0,
+    @SerializedName("totalApprovedRequests7d") val totalApprovedRequests7d: Int = 0,
+    @SerializedName("childrenCount") val childrenCount: Int = 0
+)
+
+data class WeeklyInsightsDataDto(
+    @SerializedName("allowWeeklyInsights") val allowWeeklyInsights: Boolean = false,
+    @SerializedName("plan") val plan: String = "FREE",
+    @SerializedName("summary") val summary: WeeklySummaryDto = WeeklySummaryDto(),
+    @SerializedName("children") val children: List<WeeklyChildInsightDto> = emptyList()
 )
 
 data class UpdateChildControlsRequest(

@@ -51,6 +51,7 @@ fun LiveTvPlayerScreen(
 ) {
     var liveState by remember { mutableStateOf<LiveChannelState?>(null) }
     var isLoading by remember { mutableStateOf(true) }
+    var isQuietHours by remember { mutableStateOf(repository.getPreferences().isCurrentlyQuietHours()) }
     var remainingSeconds by remember { mutableIntStateOf(0) }
     var elapsedInVideo by remember { mutableIntStateOf(0) }
     var scheduleVersion by remember { mutableIntStateOf(0) }
@@ -77,18 +78,23 @@ fun LiveTvPlayerScreen(
     // Wall-clock synced countdown: auto-advances to next show when current video ends
     LaunchedEffect(scheduleVersion) {
         val state = liveState ?: return@LaunchedEffect
-        if (state.currentVideo == null) return@LaunchedEffect
+        if (state.currentVideo == null || isQuietHours) return@LaunchedEffect
 
         while (remainingSeconds > 0) {
             delay(1000)
             remainingSeconds--
             elapsedInVideo++
             if (elapsedInVideo % 5 == 0) {
-                repository.getPreferences().addUsedWatchTime(5)
+                val prefs = repository.getPreferences()
+                prefs.addUsedWatchTime(5)
+                if (prefs.isCurrentlyQuietHours()) {
+                    isQuietHours = true
+                    break
+                }
             }
         }
         // Current video ended on schedule -> fetch next airing video
-        fetchSchedule()
+        if (!isQuietHours) fetchSchedule()
     }
 
     Scaffold(
@@ -136,7 +142,13 @@ fun LiveTvPlayerScreen(
                 .padding(paddingValues)
                 .background(MaterialTheme.colorScheme.background)
         ) {
-            if (isLoading) {
+            if (isQuietHours) {
+                val prefs = repository.getPreferences()
+                QuietHoursSleepingView(
+                    scheduleLabel = "${prefs.quietHoursStart} – ${prefs.quietHoursEnd}",
+                    onBackClick = onBackClick
+                )
+            } else if (isLoading) {
                 CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center),
                     color = PinkPrimary

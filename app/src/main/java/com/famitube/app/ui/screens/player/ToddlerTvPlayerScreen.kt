@@ -95,6 +95,7 @@ fun ToddlerTvPlayerScreen(
     var isLoading by remember { mutableStateOf(true) }
     var channelLoop by remember { mutableStateOf<ToddlerTvChannelLoopDto?>(null) }
     var isCoolingDown by remember { mutableStateOf(prefs.isToddlerCoolingDown()) }
+    var isQuietHours by remember { mutableStateOf(prefs.isCurrentlyQuietHours()) }
     var cooldownRemainingMin by remember { mutableIntStateOf(prefs.getToddlerCooldownRemainingMinutes()) }
 
     var phase by remember { mutableStateOf(ToddlerTvPhase.TUNING) }
@@ -140,6 +141,7 @@ fun ToddlerTvPlayerScreen(
     LaunchedEffect(topic) {
         isLoading = true
         isCoolingDown = prefs.isToddlerCoolingDown()
+        isQuietHours = prefs.isCurrentlyQuietHours()
         cooldownRemainingMin = prefs.getToddlerCooldownRemainingMinutes()
 
         val remote = repository.getToddlerTv().getOrNull()
@@ -205,8 +207,8 @@ fun ToddlerTvPlayerScreen(
     val loopBudgetSeconds = (prefs.toddlerLoopMinutes.coerceAtLeast(5)) * 60
 
     // Phase state machine
-    LaunchedEffect(phase, currentIndex, isLoading, isCoolingDown, videos.size) {
-        if (isLoading || isCoolingDown || videos.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(phase, currentIndex, isLoading, isCoolingDown, isQuietHours, videos.size) {
+        if (isLoading || isCoolingDown || isQuietHours || videos.isEmpty()) return@LaunchedEffect
 
         when (phase) {
             ToddlerTvPhase.TUNING -> {
@@ -371,6 +373,17 @@ fun ToddlerTvPlayerScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                         Text("Loading Toddler TV...", color = MaterialTheme.colorScheme.onBackground)
                     }
+                }
+
+                isQuietHours -> {
+                    ToddlerBumperCard(
+                        emoji = "🌙",
+                        title = "Shhh... FamiTube is Sleeping",
+                        subtitle = "Quiet Hours (${prefs.quietHoursStart} – ${prefs.quietHoursEnd}). Time to rest or cuddle up!",
+                        gradient = listOf(Color(0xFF0F172A), Color(0xFF1E1B4B)),
+                        actionLabel = "Back to Channels",
+                        onAction = onBackClick
+                    )
                 }
 
                 isCoolingDown && phase != ToddlerTvPhase.SIGNOFF -> {

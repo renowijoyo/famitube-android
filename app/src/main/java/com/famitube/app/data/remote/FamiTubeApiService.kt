@@ -5,6 +5,7 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -193,7 +194,24 @@ interface FamiTubeApiService {
     ): Response<ApiResponse<GlobalParentalControlsDto>>
 
     @GET("parent/children")
-    suspend fun getParentChildren(): ApiResponse<List<ParentChildDto>>
+    suspend fun getParentChildren(
+        @Header("Authorization") authHeader: String? = null
+    ): ApiResponse<List<ParentChildDto>>
+
+    @POST("parent/youtube-share-preview")
+    suspend fun previewYouTubeShare(
+        @Body body: YouTubeSharePreviewRequest,
+        @Header("Authorization") authHeader: String? = null
+    ): Response<ApiResponse<YouTubeSharePreviewDto>>
+
+    @POST("parent/quick-approve-youtube")
+    suspend fun quickApproveYouTube(
+        @Body body: QuickApproveYouTubeRequest,
+        @Header("Authorization") authHeader: String? = null
+    ): Response<ApiResponse<QuickApproveYouTubeResultDto>>
+
+    @GET("parent/weekly-insights")
+    suspend fun getParentWeeklyInsights(): Response<ApiResponse<WeeklyInsightsDataDto>>
 
     @POST("parent/children")
     suspend fun registerParentChild(

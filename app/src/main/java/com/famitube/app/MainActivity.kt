@@ -19,7 +19,7 @@ class MainActivity : ComponentActivity() {
 
         val app = application as FamiTubeApp
         val repository = app.repository
-        handleOAuthIntent(intent, repository)
+        handleIncomingIntent(intent, repository)
 
         setContent {
             val themeMode by repository.getPreferences().themeModeFlow.collectAsState()
@@ -42,11 +42,22 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         val app = application as FamiTubeApp
-        handleOAuthIntent(intent, app.repository)
+        handleIncomingIntent(intent, app.repository)
     }
 
-    private fun handleOAuthIntent(intent: Intent?, repository: com.famitube.app.data.repository.FamiTubeRepository) {
-        val data = intent?.data ?: return
+    private fun handleIncomingIntent(intent: Intent?, repository: com.famitube.app.data.repository.FamiTubeRepository) {
+        if (intent == null) return
+        if (intent.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
+            val shared = intent.getStringExtra(Intent.EXTRA_TEXT)
+                ?: intent.getStringExtra(Intent.EXTRA_SUBJECT)
+            if (!shared.isNullOrBlank()) {
+                repository.emitSharedText(shared)
+            }
+            intent.removeExtra(Intent.EXTRA_TEXT)
+            intent.action = Intent.ACTION_MAIN
+            return
+        }
+        val data = intent.data ?: return
         if (data.scheme == "famitube" && data.host == "auth-callback") {
             repository.emitOAuthCallback(data)
         }

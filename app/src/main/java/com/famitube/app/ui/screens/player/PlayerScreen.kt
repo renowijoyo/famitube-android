@@ -134,7 +134,7 @@ fun PlayerScreen(
                         }
                     },
                     actions = {
-                        if (state.video != null && !state.isLimitExceeded) {
+                        if (state.video != null && !state.isLimitExceeded && !state.isQuietHoursActive && !state.isEpisodeLimitReached) {
                             if (isToddler) {
                                 IconButton(onClick = { showToddlerRestartDialog = true }) {
                                     Icon(
@@ -174,6 +174,18 @@ fun PlayerScreen(
                 state.isLimitExceeded -> {
                     ScreenTimeLimitExceededView(onBackClick = onBackClick)
                 }
+                state.isQuietHoursActive -> {
+                    QuietHoursSleepingView(
+                        scheduleLabel = viewModel.getQuietHoursLabel(),
+                        onBackClick = onBackClick
+                    )
+                }
+                state.isEpisodeLimitReached -> {
+                    EpisodeLimitReachedView(
+                        limitCount = viewModel.getEpisodeLimitCount(),
+                        onBackClick = onBackClick
+                    )
+                }
                 state.video != null -> {
                     val video = state.video!!
 
@@ -188,12 +200,14 @@ fun PlayerScreen(
                                     YouTubePlayerComposable(
                                         videoId = video.youtubeVideoId,
                                         controls = !isToddler,
+                                        onVideoEnded = { viewModel.onVideoPlaybackEnded() },
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 } else {
                                     ExoPlayerComposable(
                                         mediaUrl = video.sourceUrl,
                                         useController = !isToddler,
+                                        onVideoEnded = { viewModel.onVideoPlaybackEnded() },
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 }
@@ -263,12 +277,14 @@ fun PlayerScreen(
                                         YouTubePlayerComposable(
                                             videoId = video.youtubeVideoId,
                                             controls = !isToddler,
+                                            onVideoEnded = { viewModel.onVideoPlaybackEnded() },
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     } else {
                                         ExoPlayerComposable(
                                             mediaUrl = video.sourceUrl,
                                             useController = !isToddler,
+                                            onVideoEnded = { viewModel.onVideoPlaybackEnded() },
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     }
@@ -605,6 +621,7 @@ fun YouTubePlayerComposable(
     videoId: String,
     isPaused: Boolean = false,
     controls: Boolean = true,
+    onVideoEnded: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     YouTubeIFramePlayer(
@@ -612,6 +629,7 @@ fun YouTubePlayerComposable(
         controls = controls,
         startSeconds = 0,
         isPaused = isPaused,
+        onVideoEnded = onVideoEnded,
         modifier = modifier
     )
 }
@@ -622,15 +640,24 @@ fun ExoPlayerComposable(
     mediaUrl: String,
     isPaused: Boolean = false,
     useController: Boolean = true,
+    onVideoEnded: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val latestOnVideoEnded by rememberUpdatedState(onVideoEnded)
     val exoPlayer = remember {
         ExoPlayer.Builder(context).build().apply {
             val mediaItem = MediaItem.fromUri(Uri.parse(mediaUrl))
             setMediaItem(mediaItem)
             prepare()
             playWhenReady = true
+            addListener(object : androidx.media3.common.Player.Listener {
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == androidx.media3.common.Player.STATE_ENDED) {
+                        latestOnVideoEnded?.invoke()
+                    }
+                }
+            })
         }
     }
 
@@ -710,6 +737,98 @@ fun ScreenTimeLimitExceededView(
             colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
         ) {
             Text("Back to Explore")
+        }
+    }
+}
+
+@Composable
+fun QuietHoursSleepingView(
+    scheduleLabel: String,
+    onBackClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(92.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF4361EE).copy(alpha = 0.2f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("🌙", style = MaterialTheme.typography.displayMedium)
+        }
+        Spacer(modifier = Modifier.height(22.dp))
+        Text(
+            text = "Shhh… FamiTube is Sleeping",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "Quiet Hours are active ($scheduleLabel). Time for cozy stories, rest, or sleep!",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(26.dp))
+        Button(
+            onClick = onBackClick,
+            colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+        ) {
+            Text("Back Home", fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+fun EpisodeLimitReachedView(
+    limitCount: Int,
+    onBackClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(92.dp)
+                .clip(CircleShape)
+                .background(PinkPrimary.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("🌟", style = MaterialTheme.typography.displayMedium)
+        }
+        Spacer(modifier = Modifier.height(22.dp))
+        Text(
+            text = "All Done for This Session!",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "You finished $limitCount episode${if (limitCount == 1) "" else "s"} — a natural stopping point. Ask a grown-up via 🔒 if you want another session.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(26.dp))
+        Button(
+            onClick = onBackClick,
+            colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+        ) {
+            Text("Back Home", fontWeight = FontWeight.Bold)
         }
     }
 }
