@@ -822,27 +822,137 @@ class FamiTubeRepository(
     suspend fun getParentChildren(): Result<List<ParentChildDto>> {
         return try {
             val res = api.getParentChildren()
-            if (res.success && res.data != null) Result.success(res.data)
-            else Result.failure(Exception(res.message ?: "Failed to load child accounts"))
+            if (res.success && res.data != null) {
+                preferences.saveCachedChildren(res.data)
+                Result.success(res.data)
+            } else {
+                Result.failure(Exception(res.message ?: "Failed to load child accounts"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun switchToChildProfile(childId: String): Result<ParentChildDto> {
+        val currentToken = preferences.authToken
+        val currentEmail = preferences.loggedInEmail
+        val currentName = preferences.loggedInName
+        val parentToken = if (preferences.isParentAccount()) {
+            currentToken
+        } else if (preferences.hasParentBackupSession()) {
+            preferences.parentBackupToken
+        } else {
+            return Result.failure(Exception("Parent session required to switch profiles."))
+        }
+
+        return try {
+            if (!preferences.isParentAccount()) {
+                NetworkModule.updateAuthToken(parentToken)
+            }
+            val response = api.switchChildSession(childId)
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true && !body.token.isNullOrBlank() && body.user != null) {
+                if (preferences.isParentAccount()) {
+                    preferences.parentBackupToken = currentToken
+                    preferences.parentBackupEmail = currentEmail
+                    preferences.parentBackupName = currentName
+                }
+                preferences.authToken = body.token
+                preferences.loggedInEmail = body.user.email
+                preferences.loggedInName = body.user.name
+                preferences.loggedInRole = "CHILD"
+                preferences.applyChildProfilePrefs(body.user)
+                NetworkModule.updateAuthToken(body.token)
+                Result.success(body.user)
+            } else {
+                NetworkModule.updateAuthToken(currentToken)
+                Result.failure(Exception(body?.message ?: "Unable to switch to child profile"))
+            }
+        } catch (e: Exception) {
+            NetworkModule.updateAuthToken(currentToken)
+            Result.failure(e)
+        }
+    }
+
+    fun restoreParentSession(): Boolean {
+        if (!preferences.hasParentBackupSession()) return false
+        val backupToken = preferences.parentBackupToken
+        val backupEmail = preferences.parentBackupEmail
+        val backupName = preferences.parentBackupName
+        preferences.authToken = backupToken
+        preferences.loggedInEmail = backupEmail
+        preferences.loggedInName = backupName
+        preferences.loggedInRole = "PARENT"
+        preferences.parentBackupToken = ""
+        preferences.parentBackupEmail = ""
+        preferences.parentBackupName = ""
+        NetworkModule.updateAuthToken(backupToken)
+        return true
+    }
+
+    suspend fun generateChildPairCode(childId: String): Result<PairCodeDto> {
+        return try {
+            val response = api.generateChildPairCode(childId)
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true && body.data != null) {
+                Result.success(body.data)
+            } else {
+                Result.failure(Exception(body?.message ?: "Unable to generate pairing code"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun pairChildDevice(code: String): Result<ParentChildDto> {
+        val cleanCode = code.filter(Char::isDigit)
+        if (cleanCode.length != 6) {
+            return Result.failure(Exception("Please enter the 6-digit pairing code."))
+        }
+        return try {
+            val response = api.pairChildDevice(PairDeviceRequest(cleanCode))
+            val body = response.body()
+            if (response.isSuccessful && body?.success == true && !body.token.isNullOrBlank() && body.user != null) {
+                preferences.parentBackupToken = ""
+                preferences.parentBackupEmail = ""
+                preferences.parentBackupName = ""
+                preferences.authToken = body.token
+                preferences.loggedInEmail = body.user.email
+                preferences.loggedInName = body.user.name
+                preferences.loggedInRole = "CHILD"
+                preferences.applyChildProfilePrefs(body.user)
+                NetworkModule.updateAuthToken(body.token)
+                Result.success(body.user)
+            } else {
+                val errBody = response.errorBody()?.string()
+                val errMsg = try {
+                    Gson().fromJson(errBody, SwitchSessionResponse::class.java)?.message
+                } catch (_: Exception) {
+                    null
+                }
+                Result.failure(Exception(errMsg ?: body?.message ?: "Invalid or expired pairing code."))
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
     suspend fun registerParentChild(
-        email: String,
+        email: String? = null,
         name: String,
-        password: String,
+        password: String? = null,
         ageRating: String,
         birthday: String? = null,
         religion: String? = null
     ): Result<ParentChildDto> {
         return try {
+            val cleanEmail = email?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+            val cleanPassword = password?.takeIf { it.isNotBlank() }
             val response = api.registerParentChild(
                 RegisterChildRequest(
-                    email = email.trim().lowercase(),
+                    email = cleanEmail,
                     name = name.trim(),
-                    password = password,
+                    password = cleanPassword,
                     birthday = birthday?.trim()?.takeIf { it.isNotEmpty() },
                     ageRating = ageRating,
                     religion = religion?.trim()?.takeIf { it.isNotEmpty() && it != "NONE" }

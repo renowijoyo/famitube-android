@@ -3,31 +3,22 @@
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Scaffold
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
-import androidx.compose.ui.platform.LocalContext
 import com.famitube.app.data.local.NotificationHelper
 import com.famitube.app.data.repository.FamiTubeRepository
 import com.famitube.app.ui.components.FamiTubeBottomBar
-
-import com.famitube.app.ui.screens.notifications.NotificationsScreen
-import kotlinx.coroutines.delay
+import com.famitube.app.ui.components.ParentNavSection
+import com.famitube.app.ui.components.ParentalGateDialog
+import com.famitube.app.ui.components.QuickParentSheet
 import com.famitube.app.ui.screens.channels.ChannelDetailScreen
 import com.famitube.app.ui.screens.channels.ChannelsScreen
 import com.famitube.app.ui.screens.favorites.FavoritesScreen
@@ -35,14 +26,17 @@ import com.famitube.app.ui.screens.home.HomeScreen
 import com.famitube.app.ui.screens.home.HomeViewModel
 import com.famitube.app.ui.screens.library.LibraryScreen
 import com.famitube.app.ui.screens.login.LoginScreen
+import com.famitube.app.ui.screens.notifications.NotificationsScreen
 import com.famitube.app.ui.screens.parental.ParentDashboardScreen
 import com.famitube.app.ui.screens.parental.ParentalSettingsScreen
 import com.famitube.app.ui.screens.player.LiveTvPlayerScreen
 import com.famitube.app.ui.screens.player.PlayerScreen
-import com.famitube.app.ui.screens.player.ToddlerTvPlayerScreen
 import com.famitube.app.ui.screens.player.PlayerViewModel
+import com.famitube.app.ui.screens.player.ToddlerTvPlayerScreen
+import com.famitube.app.ui.screens.profile.ProfilePickerScreen
 import com.famitube.app.ui.screens.profile.ProfileScreen
 import com.famitube.app.ui.screens.search.SearchScreen
+import kotlinx.coroutines.delay
 
 @Composable
 fun FamiTubeNavGraph(
@@ -52,14 +46,22 @@ fun FamiTubeNavGraph(
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+    val prefs = remember { repository.getPreferences() }
 
-    // Keep bottom bar always visible at all times (except login screen)
-    val showBottomBar = currentRoute != null && currentRoute != Screen.Login.route
+    var unreadNotifications by remember { mutableIntStateOf(0) }
+    var parentPendingCount by remember { mutableIntStateOf(0) }
+    var parentActiveSection by remember { mutableIntStateOf(0) }
+    var openAddChildImmediately by remember { mutableStateOf(false) }
+    var showQuickParentPinGate by remember { mutableStateOf(false) }
+    var showQuickParentSheet by remember { mutableStateOf(false) }
 
-    var unreadNotifications by remember { mutableStateOf(0) }
     val context = LocalContext.current
-    val ageFilter by repository.getPreferences().ageFilterFlow.collectAsState()
+    val ageFilter by prefs.ageFilterFlow.collectAsState()
     val isSimpleMode = ageFilter == "TODDLER"
+
+    val showBottomBar = currentRoute != null &&
+        currentRoute != Screen.Login.route &&
+        currentRoute != Screen.ProfilePicker.route
 
     LaunchedEffect(currentRoute) {
         currentRoute?.let { com.famitube.app.util.CrashReporter.currentRoute = it }
@@ -75,220 +77,335 @@ fun FamiTubeNavGraph(
     }
 
     LaunchedEffect(isSimpleMode, currentRoute) {
-        if (isSimpleMode && (currentRoute == Screen.Library.route || currentRoute == "playlists")) {
-            navController.navigate(Screen.Favorites.route) {
-                popUpTo(Screen.Home.route) { saveState = true }
+        if (isSimpleMode && (currentRoute == Screen.Library.route || currentRoute == "playlists" || currentRoute == Screen.Search.route || currentRoute == Screen.Profile.route)) {
+            navController.navigate(Screen.Home.route) {
+                popUpTo(Screen.Home.route) { inclusive = false }
                 launchSingleTop = true
-                restoreState = true
             }
+        }
+    }
+
+    val startDest = remember {
+        when {
+            !repository.isLoggedIn() -> Screen.Login.route
+            repository.isParentMode() && prefs.getCachedChildren().isNotEmpty() -> Screen.ProfilePicker.route
+            repository.isParentMode() -> Screen.ParentDashboard.route
+            else -> Screen.Home.route
         }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
-        bottomBar = {
-            if (showBottomBar) {
-                val isParentMode = currentRoute == Screen.ParentDashboard.route ||
+            bottomBar = {
+                if (showBottomBar) {
+                    val isParentMode = currentRoute == Screen.ParentDashboard.route ||
                         currentRoute == Screen.ParentalSettings.route ||
                         (repository.isParentMode() && currentRoute !in listOf(
                             Screen.Home.route,
                             Screen.Channels.route,
                             Screen.Library.route,
                             Screen.Favorites.route,
+                            Screen.Search.route,
                             Screen.Player.route,
-                            Screen.ChannelDetail.route
+                            Screen.ChannelDetail.route,
+                            Screen.LiveTvPlayer.route,
+                            Screen.ToddlerTvPlayer.route
                         ))
-                FamiTubeBottomBar(
-                    currentRoute = currentRoute,
-                    isSimpleMode = isSimpleMode,
-                    isParentMode = isParentMode,
-                    onNavigate = { route ->
-                        navController.navigate(route) {
-                            val popDestination = if (isParentMode) Screen.ParentDashboard.route else Screen.Home.route
-                            popUpTo(popDestination) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
+                    val activeBottomRoute = if (isParentMode && currentRoute == Screen.ParentDashboard.route) {
+                        when (parentActiveSection) {
+                            1 -> ParentNavSection.KIDS
+                            2 -> ParentNavSection.CONTROLS
+                            else -> ParentNavSection.APPROVALS
                         }
+                    } else {
+                        currentRoute
                     }
-                )
-            }
-        }
-    ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = when {
-                !repository.isLoggedIn() -> Screen.Login.route
-                repository.isParentMode() -> Screen.ParentDashboard.route
-                else -> Screen.Home.route
-            },
-            modifier = modifier.padding(innerPadding)
-        ) {
-            // Child Login Gate (main login screen, with Parent Login toggle)
-            composable(Screen.Login.route) {
-                LoginScreen(
-                    repository = repository,
-                    onLoginSuccess = {
-                        val dest = if (repository.isParentMode()) {
-                            Screen.ParentDashboard.route
-                        } else {
-                            Screen.Home.route
+                    FamiTubeBottomBar(
+                        currentRoute = activeBottomRoute,
+                        isSimpleMode = isSimpleMode,
+                        isParentMode = isParentMode,
+                        parentBadgeCount = parentPendingCount,
+                        onNavigate = { route ->
+                            when (route) {
+                                ParentNavSection.APPROVALS -> {
+                                    parentActiveSection = 0
+                                    if (currentRoute != Screen.ParentDashboard.route) {
+                                        navController.navigate(Screen.ParentDashboard.route) {
+                                            popUpTo(Screen.ParentDashboard.route) { inclusive = true }
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                }
+                                ParentNavSection.KIDS -> {
+                                    parentActiveSection = 1
+                                    if (currentRoute != Screen.ParentDashboard.route) {
+                                        navController.navigate(Screen.ParentDashboard.route) {
+                                            popUpTo(Screen.ParentDashboard.route) { inclusive = true }
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                }
+                                ParentNavSection.CONTROLS -> {
+                                    parentActiveSection = 2
+                                    if (currentRoute != Screen.ParentDashboard.route) {
+                                        navController.navigate(Screen.ParentDashboard.route) {
+                                            popUpTo(Screen.ParentDashboard.route) { inclusive = true }
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                }
+                                else -> {
+                                    navController.navigate(route) {
+                                        val popDestination = if (isParentMode) Screen.ParentDashboard.route else Screen.Home.route
+                                        popUpTo(popDestination) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                }
+                            }
                         }
-                        navController.navigate(dest) {
-                            popUpTo(Screen.Login.route) { inclusive = true }
+                    )
+                }
+            }
+        ) { innerPadding ->
+            NavHost(
+                navController = navController,
+                startDestination = startDest,
+                modifier = modifier.padding(innerPadding)
+            ) {
+                composable(Screen.Login.route) {
+                    LoginScreen(
+                        repository = repository,
+                        onLoginSuccess = {
+                            val dest = if (repository.isParentMode()) {
+                                Screen.ProfilePicker.route
+                            } else {
+                                Screen.Home.route
+                            }
+                            navController.navigate(dest) {
+                                popUpTo(Screen.Login.route) { inclusive = true }
+                            }
                         }
-                    }
-                )
-            }
+                    )
+                }
 
-            // Parent Mode Dashboard (shown when signed in with a parent account)
-            composable(Screen.ParentDashboard.route) {
-                ParentDashboardScreen(
-                    repository = repository,
-                    unreadNotifications = unreadNotifications,
-                    onOpenNotifications = {
-                        navController.navigate(Screen.Notifications.route)
-                    },
-                    onOpenSettings = {
-                        navController.navigate(Screen.ParentalSettings.route)
-                    },
-                    onPreviewChildMode = {
-                        navController.navigate(Screen.Home.route)
-                    },
-                    onLogout = {
-                        repository.logout()
-                        navController.navigate(Screen.Login.route) {
-                            popUpTo(0) { inclusive = true }
+                composable(Screen.ProfilePicker.route) {
+                    ProfilePickerScreen(
+                        repository = repository,
+                        onChildSelected = {
+                            navController.navigate(Screen.Home.route) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        },
+                        onOpenParentDashboard = {
+                            parentActiveSection = 0
+                            openAddChildImmediately = false
+                            navController.navigate(Screen.ParentDashboard.route) {
+                                popUpTo(Screen.ProfilePicker.route) { inclusive = true }
+                            }
+                        },
+                        onAddFirstChild = {
+                            parentActiveSection = 1
+                            openAddChildImmediately = true
+                            navController.navigate(Screen.ParentDashboard.route) {
+                                popUpTo(Screen.ProfilePicker.route) { inclusive = true }
+                            }
                         }
-                    }
-                )
-            }
+                    )
+                }
 
-            // Home / Explore Tab
-            composable(Screen.Home.route) {
-                val homeViewModel = rememberHomeViewModel(repository)
-                HomeScreen(
-                    viewModel = homeViewModel,
-                    onVideoClick = { videoId ->
-                        navController.navigate(Screen.Player.createRoute(videoId))
-                    },
-                    onSearchClick = {
-                        navController.navigate(Screen.Search.route)
-                    },
-                    onChannelClick = { channelId ->
-                        navController.navigate(Screen.ChannelDetail.createRoute(channelId))
-                    },
-                    onToddlerChannelClick = { topic ->
-                        navController.navigate(Screen.ToddlerTvPlayer.createRoute(topic))
-                    },
-                    onNavigateToProfile = {
-                        navController.navigate(Screen.Profile.route)
-                    },
-                    unreadNotifications = unreadNotifications,
-                    onNavigateToNotifications = {
-                        navController.navigate(Screen.Notifications.route)
-                    },
-                    onNavigateTab = { route ->
-                        navController.navigate(route) {
-                            popUpTo(Screen.Home.route) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
+                composable(Screen.ParentDashboard.route) {
+                    val launchAddNow = openAddChildImmediately
+                    if (launchAddNow) {
+                        SideEffect { openAddChildImmediately = false }
+                    }
+                    ParentDashboardScreen(
+                        repository = repository,
+                        activeSection = parentActiveSection,
+                        onOpenProfilePicker = {
+                            navController.navigate(Screen.ProfilePicker.route)
+                        },
+                        onWatchAsChild = {
+                            navController.navigate(Screen.Home.route) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        },
+                        onOpenAddChildImmediately = launchAddNow,
+                        onPendingCountChanged = { parentPendingCount = it },
+                        unreadNotifications = unreadNotifications,
+                        onOpenNotifications = {
+                            navController.navigate(Screen.Notifications.route)
+                        },
+                        onLogout = {
+                            repository.logout()
+                            navController.navigate(Screen.Login.route) {
+                                popUpTo(0) { inclusive = true }
+                            }
                         }
-                    }
-                )
-            }
+                    )
+                }
 
-            // Notifications & Notification History
-            composable(Screen.Notifications.route) {
-                NotificationsScreen(
-                    repository = repository,
-                    onBack = { navController.popBackStack() },
-                    onUnreadCountChanged = { unreadNotifications = it }
-                )
-            }
-
-            // Profile & Theme Settings
-            composable(Screen.Profile.route) {
-                ProfileScreen(
-                    repository = repository,
-                    onBackClick = { navController.popBackStack() },
-                    onNavigateToFavorites = {
-                        navController.navigate(Screen.Favorites.route)
-                    },
-                    onVideoClick = { videoId ->
-                        navController.navigate(Screen.Player.createRoute(videoId))
-                    },
-                    onNavigateToParental = {
-                        navController.navigate(Screen.ParentalSettings.route)
-                    },
-                    onLoggedOut = {
-                        navController.navigate(Screen.Login.route) {
-                            popUpTo(0) { inclusive = true }
+                composable(Screen.Home.route) {
+                    val homeViewModel = rememberHomeViewModel(repository)
+                    HomeScreen(
+                        viewModel = homeViewModel,
+                        onVideoClick = { videoId ->
+                            navController.navigate(Screen.Player.createRoute(videoId))
+                        },
+                        onChannelClick = { channelId ->
+                            navController.navigate(Screen.ChannelDetail.createRoute(channelId))
+                        },
+                        onToddlerChannelClick = { topic ->
+                            navController.navigate(Screen.ToddlerTvPlayer.createRoute(topic))
+                        },
+                        unreadNotifications = unreadNotifications,
+                        onNavigateToNotifications = {
+                            navController.navigate(Screen.Notifications.route)
+                        },
+                        onProfileSwitcherClick = {
+                            navController.navigate(Screen.ProfilePicker.route)
+                        },
+                        onParentLockClick = {
+                            showQuickParentPinGate = true
                         }
+                    )
+                }
+
+                composable(Screen.Notifications.route) {
+                    NotificationsScreen(
+                        repository = repository,
+                        onBack = { navController.popBackStack() },
+                        onUnreadCountChanged = { unreadNotifications = it }
+                    )
+                }
+
+                composable(Screen.Profile.route) {
+                    ProfileScreen(
+                        repository = repository,
+                        onBackClick = { navController.popBackStack() },
+                        onNavigateToFavorites = {
+                            navController.navigate(Screen.Favorites.route)
+                        },
+                        onVideoClick = { videoId ->
+                            navController.navigate(Screen.Player.createRoute(videoId))
+                        },
+                        onNavigateToParental = {
+                            navController.navigate(Screen.ParentalSettings.route)
+                        },
+                        onLoggedOut = {
+                            navController.navigate(Screen.Login.route) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
+                    )
+                }
+
+                composable(Screen.Channels.route) {
+                    ChannelsScreen(
+                        repository = repository,
+                        onChannelClick = { channel ->
+                            navController.navigate(Screen.ChannelDetail.createRoute(channel.id))
+                        },
+                        onVideoClick = { videoId ->
+                            navController.navigate(Screen.Player.createRoute(videoId))
+                        }
+                    )
+                }
+
+                composable(
+                    route = Screen.ChannelDetail.route,
+                    arguments = listOf(navArgument("channelId") { type = NavType.StringType })
+                ) { backStack ->
+                    val channelId = backStack.arguments?.getString("channelId") ?: ""
+                    ChannelDetailScreen(
+                        repository = repository,
+                        channelId = channelId,
+                        onBackClick = { navController.popBackStack() },
+                        onVideoClick = { videoId ->
+                            navController.navigate(Screen.Player.createRoute(videoId))
+                        },
+                        onWatchLive = { liveChannelId ->
+                            navController.navigate(Screen.LiveTvPlayer.createRoute(liveChannelId))
+                        }
+                    )
+                }
+
+                composable(
+                    route = Screen.LiveTvPlayer.route,
+                    arguments = listOf(navArgument("channelId") { type = NavType.StringType })
+                ) { backStack ->
+                    val channelId = backStack.arguments?.getString("channelId") ?: ""
+                    LiveTvPlayerScreen(
+                        repository = repository,
+                        channelId = channelId,
+                        onBackClick = { navController.popBackStack() }
+                    )
+                }
+
+                composable(
+                    route = Screen.ToddlerTvPlayer.route,
+                    arguments = listOf(navArgument("topic") { type = NavType.StringType })
+                ) { backStack ->
+                    val encodedTopic = backStack.arguments?.getString("topic") ?: ""
+                    val topic = android.net.Uri.decode(encodedTopic)
+                    ToddlerTvPlayerScreen(
+                        repository = repository,
+                        topic = topic,
+                        onBackClick = { navController.popBackStack() }
+                    )
+                }
+
+                composable(Screen.Library.route) {
+                    if (isSimpleMode) {
+                        FavoritesScreen(
+                            repository = repository,
+                            onVideoClick = { videoId ->
+                                navController.navigate(Screen.Player.createRoute(videoId))
+                            },
+                            onChannelClick = { channelId ->
+                                navController.navigate(Screen.ChannelDetail.createRoute(channelId))
+                            },
+                            onParentLockClick = { showQuickParentPinGate = true }
+                        )
+                    } else {
+                        LibraryScreen(
+                            repository = repository,
+                            onVideoClick = { videoId ->
+                                navController.navigate(Screen.Player.createRoute(videoId))
+                            },
+                            onChannelClick = { channelId ->
+                                navController.navigate(Screen.ChannelDetail.createRoute(channelId))
+                            }
+                        )
                     }
-                )
-            }
+                }
 
-            // Channels Tab
-            composable(Screen.Channels.route) {
-                ChannelsScreen(
-                    repository = repository,
-                    onChannelClick = { channel ->
-                        navController.navigate(Screen.ChannelDetail.createRoute(channel.id))
-                    },
-                    onVideoClick = { videoId ->
-                        navController.navigate(Screen.Player.createRoute(videoId))
+                composable("playlists") {
+                    if (isSimpleMode) {
+                        FavoritesScreen(
+                            repository = repository,
+                            onVideoClick = { videoId ->
+                                navController.navigate(Screen.Player.createRoute(videoId))
+                            },
+                            onChannelClick = { channelId ->
+                                navController.navigate(Screen.ChannelDetail.createRoute(channelId))
+                            },
+                            onParentLockClick = { showQuickParentPinGate = true }
+                        )
+                    } else {
+                        LibraryScreen(
+                            repository = repository,
+                            onVideoClick = { videoId ->
+                                navController.navigate(Screen.Player.createRoute(videoId))
+                            },
+                            onChannelClick = { channelId ->
+                                navController.navigate(Screen.ChannelDetail.createRoute(channelId))
+                            }
+                        )
                     }
-                )
-            }
+                }
 
-            // YouTube-style Channel Detail & Videos Screen
-            composable(
-                route = Screen.ChannelDetail.route,
-                arguments = listOf(navArgument("channelId") { type = NavType.StringType })
-            ) { backStack ->
-                val channelId = backStack.arguments?.getString("channelId") ?: ""
-                ChannelDetailScreen(
-                    repository = repository,
-                    channelId = channelId,
-                    onBackClick = { navController.popBackStack() },
-                    onVideoClick = { videoId ->
-                        navController.navigate(Screen.Player.createRoute(videoId))
-                    },
-                    onWatchLive = { liveChannelId ->
-                        navController.navigate(Screen.LiveTvPlayer.createRoute(liveChannelId))
-                    }
-                )
-            }
-
-            // Live TV Scheduled Channel Player (Runtime Locked)
-            composable(
-                route = Screen.LiveTvPlayer.route,
-                arguments = listOf(navArgument("channelId") { type = NavType.StringType })
-            ) { backStack ->
-                val channelId = backStack.arguments?.getString("channelId") ?: ""
-                LiveTvPlayerScreen(
-                    repository = repository,
-                    channelId = channelId,
-                    onBackClick = { navController.popBackStack() }
-                )
-            }
-
-            composable(
-                route = Screen.ToddlerTvPlayer.route,
-                arguments = listOf(navArgument("topic") { type = NavType.StringType })
-            ) { backStack ->
-                val encodedTopic = backStack.arguments?.getString("topic") ?: ""
-                val topic = android.net.Uri.decode(encodedTopic)
-                ToddlerTvPlayerScreen(
-                    repository = repository,
-                    topic = topic,
-                    onBackClick = { navController.popBackStack() }
-                )
-            }
-
-            // Library Tab (disabled in Toddler mode -> Favorites)
-            composable(Screen.Library.route) {
-                if (isSimpleMode) {
+                composable(Screen.Favorites.route) {
                     FavoritesScreen(
                         repository = repository,
                         onVideoClick = { videoId ->
@@ -296,21 +413,15 @@ fun FamiTubeNavGraph(
                         },
                         onChannelClick = { channelId ->
                             navController.navigate(Screen.ChannelDetail.createRoute(channelId))
-                        }
-                    )
-                } else {
-                    LibraryScreen(
-                        repository = repository,
-                        onVideoClick = { videoId ->
-                            navController.navigate(Screen.Player.createRoute(videoId))
-                        }
+                        },
+                        onParentLockClick = { showQuickParentPinGate = true }
                     )
                 }
-            }
-            composable("playlists") {
-                if (isSimpleMode) {
-                    FavoritesScreen(
+
+                composable(Screen.Search.route) {
+                    SearchScreen(
                         repository = repository,
+                        onBackClick = { navController.popBackStack() },
                         onVideoClick = { videoId ->
                             navController.navigate(Screen.Player.createRoute(videoId))
                         },
@@ -318,78 +429,76 @@ fun FamiTubeNavGraph(
                             navController.navigate(Screen.ChannelDetail.createRoute(channelId))
                         }
                     )
-                } else {
-                    LibraryScreen(
+                }
+
+                composable(
+                    route = Screen.Player.route,
+                    arguments = listOf(navArgument("videoId") { type = NavType.StringType })
+                ) { backStack ->
+                    val videoId = backStack.arguments?.getString("videoId") ?: ""
+                    val playerViewModel = rememberPlayerViewModel(repository, videoId)
+                    PlayerScreen(
+                        viewModel = playerViewModel,
+                        onBackClick = { navController.popBackStack() },
+                        onRelatedVideoClick = { relatedId ->
+                            navController.navigate(Screen.Player.createRoute(relatedId)) {
+                                popUpTo(Screen.Home.route)
+                            }
+                        },
+                        onChannelClick = { channelId ->
+                            navController.navigate(Screen.ChannelDetail.createRoute(channelId))
+                        }
+                    )
+                }
+
+                composable(Screen.ParentalSettings.route) {
+                    ParentalSettingsScreen(
                         repository = repository,
-                        onVideoClick = { videoId ->
-                            navController.navigate(Screen.Player.createRoute(videoId))
+                        onBackClick = { navController.popBackStack() },
+                        onLogout = {
+                            repository.logout()
+                            navController.navigate(Screen.Login.route) {
+                                popUpTo(0) { inclusive = true }
+                            }
                         }
                     )
                 }
             }
-
-            // Favorites Tab
-            composable(Screen.Favorites.route) {
-                FavoritesScreen(
-                    repository = repository,
-                    onVideoClick = { videoId ->
-                        navController.navigate(Screen.Player.createRoute(videoId))
-                    },
-                    onChannelClick = { channelId ->
-                        navController.navigate(Screen.ChannelDetail.createRoute(channelId))
-                    }
-                )
-            }
-
-            // Safe Search Screen
-            composable(Screen.Search.route) {
-                SearchScreen(
-                    repository = repository,
-                    onBackClick = { navController.popBackStack() },
-                    onVideoClick = { videoId ->
-                        navController.navigate(Screen.Player.createRoute(videoId))
-                    },
-                    onChannelClick = { channelId ->
-                        navController.navigate(Screen.ChannelDetail.createRoute(channelId))
-                    }
-                )
-            }
-
-            // Video Player Screen
-            composable(
-                route = Screen.Player.route,
-                arguments = listOf(navArgument("videoId") { type = NavType.StringType })
-            ) { backStack ->
-                val videoId = backStack.arguments?.getString("videoId") ?: ""
-                val playerViewModel = rememberPlayerViewModel(repository, videoId)
-                PlayerScreen(
-                    viewModel = playerViewModel,
-                    onBackClick = { navController.popBackStack() },
-                    onRelatedVideoClick = { relatedId ->
-                        navController.navigate(Screen.Player.createRoute(relatedId)) {
-                            popUpTo(Screen.Home.route)
-                        }
-                    },
-                    onChannelClick = { channelId ->
-                        navController.navigate(Screen.ChannelDetail.createRoute(channelId))
-                    }
-                )
-            }
-
-            // Parental Controls Screen
-            composable(Screen.ParentalSettings.route) {
-                ParentalSettingsScreen(
-                    repository = repository,
-                    onBackClick = { navController.popBackStack() },
-                    onLogout = {
-                        repository.logout()
-                        navController.navigate(Screen.Login.route) {
-                            popUpTo(0) { inclusive = true }
-                        }
-                    }
-                )
-            }
         }
+
+        if (showQuickParentPinGate) {
+            ParentalGateDialog(
+                onDismiss = { showQuickParentPinGate = false },
+                verifyPin = { pin -> prefs.verifyPin(pin) },
+                onSuccess = {
+                    showQuickParentPinGate = false
+                    showQuickParentSheet = true
+                }
+            )
+        }
+
+        if (showQuickParentSheet) {
+            QuickParentSheet(
+                repository = repository,
+                onDismiss = { showQuickParentSheet = false },
+                onSwitchProfile = {
+                    navController.navigate(Screen.ProfilePicker.route)
+                },
+                onEnterParentDashboard = {
+                    parentActiveSection = 0
+                    navController.navigate(Screen.ParentDashboard.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+                onOpenDeviceSettings = {
+                    navController.navigate(Screen.ParentalSettings.route)
+                },
+                onLoggedOut = {
+                    navController.navigate(Screen.Login.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                }
+            )
         }
     }
 }

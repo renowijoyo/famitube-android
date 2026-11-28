@@ -69,7 +69,12 @@ fun ProfileScreen(
 
     val isParent = repository.isParentMode()
     val displayName = if (isParent) prefs.loggedInName.ifBlank { "Parent" } else prefs.loggedInName.ifBlank { "FamiTube Explorer" }
-    val email = prefs.loggedInEmail.ifBlank { "Not signed in" }
+    val rawEmail = prefs.loggedInEmail
+    val email = when {
+        rawEmail.isBlank() -> "Not signed in"
+        rawEmail.endsWith("@profiles.famitube.local", ignoreCase = true) -> "Passwordless Child Profile"
+        else -> rawEmail
+    }
     val initial = displayName.firstOrNull()?.uppercaseChar()?.toString() ?: if (isParent) "P" else "F"
     val remainingMinutes = prefs.getRemainingMinutes()
 

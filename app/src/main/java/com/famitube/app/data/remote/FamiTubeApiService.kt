@@ -216,6 +216,21 @@ interface FamiTubeApiService {
         @Path("childId") childId: String
     ): ApiResponse<Any>
 
+    @POST("parent/children/{childId}/switch-session")
+    suspend fun switchChildSession(
+        @Path("childId") childId: String
+    ): Response<SwitchSessionResponse>
+
+    @POST("parent/children/{childId}/pair-code")
+    suspend fun generateChildPairCode(
+        @Path("childId") childId: String
+    ): Response<ApiResponse<PairCodeDto>>
+
+    @POST("auth/pair-device")
+    suspend fun pairChildDevice(
+        @Body body: PairDeviceRequest
+    ): Response<SwitchSessionResponse>
+
     @GET("parent/video-requests")
     suspend fun getParentVideoRequests(): ApiResponse<List<ParentVideoRequestDto>>
 

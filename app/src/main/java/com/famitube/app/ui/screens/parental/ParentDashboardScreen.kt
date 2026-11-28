@@ -35,8 +35,10 @@ import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.famitube.app.data.model.GlobalParentalControlsDto
 import com.famitube.app.data.model.KidActivityHistoryData
+import com.famitube.app.data.model.PairCodeDto
 import com.famitube.app.data.model.ParentChildDto
 import com.famitube.app.data.model.ParentVideoRequestDto
+import com.famitube.app.data.model.displaySubtitle
 import com.famitube.app.data.repository.FamiTubeRepository
 import com.famitube.app.ui.components.YouTubeIFramePlayer
 import com.famitube.app.ui.theme.BlueSecondary
@@ -51,8 +53,11 @@ import kotlinx.coroutines.launch
 @Composable
 fun ParentDashboardScreen(
     repository: FamiTubeRepository,
-    onOpenSettings: () -> Unit,
-    onPreviewChildMode: () -> Unit,
+    activeSection: Int = 0, // 0 = Approvals, 1 = My Kids, 2 = Controls
+    onOpenProfilePicker: () -> Unit = {},
+    onWatchAsChild: () -> Unit = {},
+    onOpenAddChildImmediately: Boolean = false,
+    onPendingCountChanged: (Int) -> Unit = {},
     onLogout: () -> Unit,
     unreadNotifications: Int = 0,
     onOpenNotifications: () -> Unit = {}
@@ -61,19 +66,21 @@ fun ParentDashboardScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Requests, 1 = Kids, 2 = Global Controls
     var isLoading by remember { mutableStateOf(true) }
     var children by remember { mutableStateOf<List<ParentChildDto>>(emptyList()) }
     var videoRequests by remember { mutableStateOf<List<ParentVideoRequestDto>>(emptyList()) }
     var globalControls by remember { mutableStateOf(GlobalParentalControlsDto()) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    var isAddingChild by remember { mutableStateOf(false) }
+    var isAddingChild by remember { mutableStateOf(onOpenAddChildImmediately) }
     var childToEdit by remember { mutableStateOf<ParentChildDto?>(null) }
     var childForActivityHistory by remember { mutableStateOf<ParentChildDto?>(null) }
     var childToDelete by remember { mutableStateOf<ParentChildDto?>(null) }
     var busyRequestId by remember { mutableStateOf<String?>(null) }
     var videoRequestToPreview by remember { mutableStateOf<ParentVideoRequestDto?>(null) }
+    var pairCodeDialog by remember { mutableStateOf<PairCodeDto?>(null) }
+    var isGeneratingPairCodeForId by remember { mutableStateOf<String?>(null) }
+    var isSwitchingChildId by remember { mutableStateOf<String?>(null) }
 
     fun loadDashboard() {
         scope.launch {
@@ -99,20 +106,31 @@ fun ParentDashboardScreen(
     }
 
     val pendingCount = videoRequests.count { it.status == "PENDING" }
+    LaunchedEffect(pendingCount) {
+        onPendingCountChanged(pendingCount)
+    }
 
     if (isAddingChild) {
         AddChildAccountView(
             onBack = { isAddingChild = false },
-            onSubmit = { name, email, password, ageRating, birthday, religion, onDone ->
+            onSubmit = { name, ageRating, birthday, religion, onDone ->
                 scope.launch {
-                    val res = repository.registerParentChild(email, name, password, ageRating, birthday, religion)
+                    val res = repository.registerParentChild(
+                        email = null,
+                        name = name,
+                        password = null,
+                        ageRating = ageRating,
+                        birthday = birthday,
+                        religion = religion
+                    )
                     res.onSuccess { newChild ->
                         children = listOf(newChild) + children
+                        prefs.saveCachedChildren(children)
                         isAddingChild = false
-                        Toast.makeText(context, "Child account created!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Child profile created!", Toast.LENGTH_SHORT).show()
                         onDone(null)
                     }.onFailure { err ->
-                        onDone(err.message ?: "Failed to create child account")
+                        onDone(err.message ?: "Failed to create child profile")
                     }
                 }
             }
@@ -221,6 +239,13 @@ fun ParentDashboardScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onOpenProfilePicker) {
+                        Icon(
+                            imageVector = Icons.Default.People,
+                            contentDescription = "Who's Watching?",
+                            tint = PinkPrimary
+                        )
+                    }
                     IconButton(onClick = onOpenNotifications) {
                         BadgedBox(
                             badge = {
@@ -237,9 +262,6 @@ fun ParentDashboardScreen(
                     IconButton(onClick = { loadDashboard() }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh")
                     }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "Parental Settings")
-                    }
                     IconButton(onClick = onLogout) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ExitToApp,
@@ -254,13 +276,13 @@ fun ParentDashboardScreen(
             )
         },
         floatingActionButton = {
-            if (selectedTab == 1) {
+            if (activeSection == 1) {
                 FloatingActionButton(
                     onClick = { isAddingChild = true },
                     containerColor = PinkPrimary,
                     contentColor = Color.White
                 ) {
-                    Icon(Icons.Default.PersonAdd, contentDescription = "Add Child Account")
+                    Icon(Icons.Default.PersonAdd, contentDescription = "Add Child Profile")
                 }
             }
         }
@@ -271,39 +293,6 @@ fun ParentDashboardScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .padding(paddingValues)
         ) {
-            TabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = MaterialTheme.colorScheme.surface
-            ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = {
-                        Text(
-                            text = if (pendingCount > 0) "Requests ($pendingCount)" else "Requests",
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = {
-                        Text(
-                            text = "My Kids (${children.size})",
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                )
-                Tab(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    text = {
-                        Text("Global Controls", fontWeight = FontWeight.SemiBold)
-                    }
-                )
-            }
-
             if (errorMessage != null) {
                 Card(
                     modifier = Modifier
@@ -328,7 +317,7 @@ fun ParentDashboardScreen(
                     CircularProgressIndicator(color = PinkPrimary)
                 }
             } else {
-                when (selectedTab) {
+                when (activeSection) {
                     0 -> VideoRequestsTab(
                         requests = videoRequests,
                         busyRequestId = busyRequestId,
@@ -360,13 +349,38 @@ fun ParentDashboardScreen(
 
                     1 -> MyKidsTab(
                         children = children,
+                        isGeneratingPairCodeForId = isGeneratingPairCodeForId,
+                        isSwitchingChildId = isSwitchingChildId,
                         onAddChild = { isAddingChild = true },
+                        onWatchAsChild = { child ->
+                            isSwitchingChildId = child.id
+                            scope.launch {
+                                val res = repository.switchToChildProfile(child.id)
+                                isSwitchingChildId = null
+                                res.onSuccess { onWatchAsChild() }
+                                    .onFailure { err ->
+                                        Toast.makeText(context, err.message ?: "Unable to switch profile", Toast.LENGTH_SHORT).show()
+                                    }
+                            }
+                        },
+                        onPairDevice = { child ->
+                            isGeneratingPairCodeForId = child.id
+                            scope.launch {
+                                val res = repository.generateChildPairCode(child.id)
+                                isGeneratingPairCodeForId = null
+                                res.onSuccess { dto -> pairCodeDialog = dto }
+                                    .onFailure { err ->
+                                        Toast.makeText(context, err.message ?: "Unable to generate pairing code", Toast.LENGTH_SHORT).show()
+                                    }
+                            }
+                        },
                         onViewHistory = { childForActivityHistory = it },
                         onEditOverrides = { childToEdit = it },
                         onDeleteChild = { childToDelete = it }
                     )
 
-                    2 -> ControlsTab(
+                    else -> ControlsTab(
+                        repository = repository,
                         globalControls = globalControls,
                         onSaveGlobal = { updated, onDone ->
                             scope.launch {
@@ -382,8 +396,7 @@ fun ParentDashboardScreen(
                                 }
                             }
                         },
-                        onOpenSettings = onOpenSettings,
-                        onPreviewChildMode = onPreviewChildMode,
+                        onOpenProfilePicker = onOpenProfilePicker,
                         onLogout = onLogout
                     )
                 }
@@ -391,14 +404,66 @@ fun ParentDashboardScreen(
         }
     }
 
-    // Child creation, child activity history, and edit child controls are rendered as their own page views above
+    if (pairCodeDialog != null) {
+        val info = pairCodeDialog!!
+        val formattedCode = if (info.code.length == 6) {
+            "${info.code.take(3)} ${info.code.drop(3)}"
+        } else {
+            info.code
+        }
+        AlertDialog(
+            onDismissRequest = { pairCodeDialog = null },
+            title = { Text("Pair ${info.childName}'s Device", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "On the child's Android phone or tablet, tap \"Pair Kid Device\" on the login screen and enter:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Surface(
+                        color = PinkPrimary.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = formattedCode,
+                            fontSize = 32.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 4.sp,
+                            color = PinkPrimary,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 16.dp)
+                        )
+                    }
+                    Text(
+                        text = "Single-use code • Expires in 10 minutes",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { pairCodeDialog = null },
+                    colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary)
+                ) {
+                    Text("Done", fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
 
     if (childToDelete != null) {
         val target = childToDelete!!
         AlertDialog(
             onDismissRequest = { childToDelete = null },
-            title = { Text("Remove Child Account?") },
-            text = { Text("Remove ${target.name} (${target.email}) from your family?") },
+            title = { Text("Remove Child Profile?") },
+            text = { Text("Remove ${target.name} from your family?") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -756,7 +821,11 @@ private fun ParentVideoPreviewDialog(
 @Composable
 private fun MyKidsTab(
     children: List<ParentChildDto>,
+    isGeneratingPairCodeForId: String? = null,
+    isSwitchingChildId: String? = null,
     onAddChild: () -> Unit,
+    onWatchAsChild: (ParentChildDto) -> Unit,
+    onPairDevice: (ParentChildDto) -> Unit,
     onViewHistory: (ParentChildDto) -> Unit,
     onEditOverrides: (ParentChildDto) -> Unit,
     onDeleteChild: (ParentChildDto) -> Unit
@@ -777,15 +846,16 @@ private fun MyKidsTab(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "No Child Accounts Registered",
+                    text = "No Child Profiles Yet",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Register a child email so they can sign in on the main Child Login screen.",
+                    text = "Add a passwordless child profile in seconds — no email or password required.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Button(
@@ -794,7 +864,7 @@ private fun MyKidsTab(
                 ) {
                     Icon(Icons.Default.PersonAdd, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Add Child Account", fontWeight = FontWeight.Bold)
+                    Text("Add Child Profile", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -807,77 +877,117 @@ private fun MyKidsTab(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         items(children, key = { it.id }) { child ->
+            val ageText = when (child.ageRating.uppercase()) {
+                "TODDLER" -> "Toddlers (1.5–3)"
+                "YOUNG_KIDS" -> "Young Kids (4–6)"
+                "OLDER_KIDS" -> "Older Kids (7+)"
+                else -> "All Ages"
+            }
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(BlueSecondary.copy(alpha = 0.2f)),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = child.name.firstOrNull()?.uppercaseChar()?.toString() ?: "K",
-                            fontWeight = FontWeight.Bold,
-                            color = BlueSecondary,
-                            fontSize = 18.sp
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(BlueSecondary.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = child.name.firstOrNull()?.uppercaseChar()?.toString() ?: "K",
+                                fontWeight = FontWeight.Bold,
+                                color = BlueSecondary,
+                                fontSize = 18.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = child.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = child.displaySubtitle(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "$ageText • Limit: ${child.dailyLimitMinutes}m/day",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BlueSecondary
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            val hasOverrides = child.overrides.isNotEmpty()
+                            Text(
+                                text = if (hasOverrides) "Custom Override (${child.overrides.size})" else "Using Global Controls",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (hasOverrides) PinkPrimary else GreenSuccess,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        IconButton(onClick = { onViewHistory(child) }) {
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = "Activity & Search History",
+                                tint = GreenSuccess
+                            )
+                        }
+                        IconButton(onClick = { onEditOverrides(child) }) {
+                            Icon(
+                                imageVector = Icons.Default.Tune,
+                                contentDescription = "Kid Controls",
+                                tint = BlueSecondary
+                            )
+                        }
+                        IconButton(onClick = { onDeleteChild(child) }) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = "Remove child",
+                                tint = PinkLight
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = child.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = child.email,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Age: ${child.ageRating} • Limit: ${child.dailyLimitMinutes}m/day",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = BlueSecondary
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        val hasOverrides = child.overrides.isNotEmpty()
-                        Text(
-                            text = if (hasOverrides) "Custom Override (${child.overrides.size})" else "Using Global Controls",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (hasOverrides) PinkPrimary else GreenSuccess,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    IconButton(onClick = { onViewHistory(child) }) {
-                        Icon(
-                            imageVector = Icons.Default.History,
-                            contentDescription = "Activity & Search History",
-                            tint = GreenSuccess
-                        )
-                    }
-                    IconButton(onClick = { onEditOverrides(child) }) {
-                        Icon(
-                            imageVector = Icons.Default.Tune,
-                            contentDescription = "Kid Overrides",
-                            tint = BlueSecondary
-                        )
-                    }
-                    IconButton(onClick = { onDeleteChild(child) }) {
-                        Icon(
-                            imageVector = Icons.Default.DeleteOutline,
-                            contentDescription = "Remove child",
-                            tint = PinkLight
-                        )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { onWatchAsChild(child) },
+                            enabled = isSwitchingChildId != child.id,
+                            colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (isSwitchingChildId == child.id) "Opening..." else "Watch", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = { onPairDevice(child) },
+                            enabled = isGeneratingPairCodeForId != child.id,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (isGeneratingPairCodeForId == child.id) "Generating..." else "Pair Device", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -887,12 +997,14 @@ private fun MyKidsTab(
 
 @Composable
 private fun ControlsTab(
+    repository: FamiTubeRepository,
     globalControls: GlobalParentalControlsDto,
     onSaveGlobal: (GlobalParentalControlsDto, () -> Unit) -> Unit,
-    onOpenSettings: () -> Unit,
-    onPreviewChildMode: () -> Unit,
+    onOpenProfilePicker: () -> Unit,
     onLogout: () -> Unit
 ) {
+    val prefs = remember { repository.getPreferences() }
+    val themeMode by prefs.themeModeFlow.collectAsState()
     var pin by remember(globalControls) { mutableStateOf(globalControls.parentPin) }
     var dailyLimit by remember(globalControls) { mutableStateOf(globalControls.dailyLimitMinutes.toString()) }
     var ageRating by remember(globalControls) { mutableStateOf(globalControls.ageRating) }
@@ -1027,29 +1139,32 @@ private fun ControlsTab(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Device Settings & Preview",
+                    text = "App Theme & Switcher",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Default.Tune, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Open Device Parental Settings")
+                    listOf("LIGHT" to "Light", "DARK" to "Dark", "SYSTEM" to "System").forEach { (code, label) ->
+                        FilterChip(
+                            selected = themeMode == code,
+                            onClick = { prefs.themeMode = code },
+                            label = { Text(label, fontSize = 12.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
                 OutlinedButton(
-                    onClick = onPreviewChildMode,
+                    onClick = onOpenProfilePicker,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Default.PlayCircleOutline, contentDescription = null)
+                    Icon(Icons.Default.People, contentDescription = null, tint = PinkPrimary)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Preview Child Mode")
+                    Text("Open \"Who's Watching?\" Switcher", color = PinkPrimary, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -1071,8 +1186,6 @@ private fun AddChildAccountView(
     onBack: () -> Unit,
     onSubmit: (
         name: String,
-        email: String,
-        password: String,
         ageRating: String,
         birthday: String?,
         religion: String?,
@@ -1081,8 +1194,6 @@ private fun AddChildAccountView(
 ) {
     val context = LocalContext.current
     var name by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
     var birthday by remember { mutableStateOf("") }
     var ageRating by remember { mutableStateOf("YOUNG_KIDS") }
     var religion by remember { mutableStateOf<String?>(null) }
@@ -1182,12 +1293,12 @@ private fun AddChildAccountView(
                 title = {
                     Column {
                         Text(
-                            text = "Add Child Account",
+                            text = "Add Child Profile",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Create a safe profile for your kid",
+                            text = "Passwordless profile for your child",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1231,7 +1342,7 @@ private fun AddChildAccountView(
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = "Set up your child's profile and credentials. Picking their birthday automatically suggests the recommended age tier.",
+                        text = "No email or password needed — just enter your child's name and age tier. Kids can switch profiles on this device or pair their own device with a 6-digit code.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1248,34 +1359,13 @@ private fun AddChildAccountView(
             )
 
             OutlinedTextField(
-                value = email,
-                onValueChange = { email = it; errorMsg = null },
-                label = { Text("Child Email / Login") },
-                placeholder = { Text("e.g. maya@famitube.demo") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it; errorMsg = null },
-                label = { Text("Password (min 6 chars)") },
-                placeholder = { Text("••••••••") },
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
                 value = birthday,
                 onValueChange = {
                     birthday = it
                     errorMsg = null
                     suggestTierFromBirthday(it)?.let { tier -> ageRating = tier }
                 },
-                label = { Text("Birthday (YYYY-MM-DD)") },
+                label = { Text("Birthday (Optional, YYYY-MM-DD)") },
                 placeholder = { Text("Tap calendar icon or type YYYY-MM-DD") },
                 trailingIcon = {
                     IconButton(onClick = { showDatePicker = true }) {
@@ -1408,13 +1498,13 @@ private fun AddChildAccountView(
                 }
                 Button(
                     onClick = {
-                        if (name.isBlank() || email.isBlank() || password.length < 6) {
-                            errorMsg = "Enter name, valid email, and a 6+ char password."
+                        if (name.isBlank()) {
+                            errorMsg = "Please enter your child's name."
                             return@Button
                         }
                         isSaving = true
                         errorMsg = null
-                        onSubmit(name, email, password, ageRating, birthday.trim().ifBlank { null }, religion) { err ->
+                        onSubmit(name, ageRating, birthday.trim().ifBlank { null }, religion) { err ->
                             isSaving = false
                             if (err != null) errorMsg = err
                         }
@@ -1423,7 +1513,7 @@ private fun AddChildAccountView(
                     colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
                     modifier = Modifier.weight(1.5f)
                 ) {
-                    Text(if (isSaving) "Creating Account..." else "Create Child Account")
+                    Text(if (isSaving) "Creating Profile..." else "Create Child Profile")
                 }
             }
             Spacer(modifier = Modifier.height(24.dp))

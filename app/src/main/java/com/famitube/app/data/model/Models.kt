@@ -413,7 +413,34 @@ data class ParentChildDto(
     @SerializedName("toddlerCooldownUntil") val toddlerCooldownUntil: String? = null,
     @SerializedName("religion") val religion: String? = null,
     @SerializedName("overrides") val overrides: Map<String, Any?> = emptyMap(),
+    @SerializedName("isPasswordless") val isPasswordless: Boolean = false,
     @SerializedName("createdAt") val createdAt: String = ""
+)
+
+fun ParentChildDto.displaySubtitle(): String {
+    return if (isPasswordless || email.endsWith("@profiles.famitube.local", ignoreCase = true)) {
+        "Passwordless Profile"
+    } else {
+        email
+    }
+}
+
+data class PairDeviceRequest(
+    @SerializedName("code") val code: String
+)
+
+data class PairCodeDto(
+    @SerializedName("code") val code: String,
+    @SerializedName("expiresInSeconds") val expiresInSeconds: Int = 600,
+    @SerializedName("childId") val childId: String = "",
+    @SerializedName("childName") val childName: String = ""
+)
+
+data class SwitchSessionResponse(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("token") val token: String? = null,
+    @SerializedName("user") val user: ParentChildDto? = null,
+    @SerializedName("message") val message: String? = null
 )
 
 data class GlobalParentalControlsDto(
@@ -434,9 +461,9 @@ data class UpdateChildControlsRequest(
 )
 
 data class RegisterChildRequest(
-    @SerializedName("email") val email: String,
+    @SerializedName("email") val email: String? = null,
     @SerializedName("name") val name: String,
-    @SerializedName("password") val password: String,
+    @SerializedName("password") val password: String? = null,
     @SerializedName("birthday") val birthday: String? = null,
     @SerializedName("ageRating") val ageRating: String = "ALL",
     @SerializedName("religion") val religion: String? = null

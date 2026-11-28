@@ -15,13 +15,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,11 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,12 +39,8 @@ import com.famitube.app.data.model.matchesCategory
 import com.famitube.app.data.model.resolvedCategories
 import com.famitube.app.ui.components.CategoryChip
 import com.famitube.app.ui.components.FamiTubeTopBar
-import com.famitube.app.ui.components.HomeNavTab
 import com.famitube.app.ui.components.ParentalGateDialog
 import com.famitube.app.ui.components.VideoCard
-import com.famitube.app.ui.components.YouTubeStyleTabBar
-import com.famitube.app.ui.screens.channels.ChannelsScreen
-import com.famitube.app.ui.navigation.Screen
 import com.famitube.app.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -70,11 +59,10 @@ private val TODDLER_CANONICAL_CHANNEL_ORDER = listOf(
 fun HomeScreen(
     viewModel: HomeViewModel,
     onVideoClick: (String) -> Unit,
-    onSearchClick: () -> Unit,
-    onNavigateToProfile: () -> Unit = {},
     unreadNotifications: Int = 0,
     onNavigateToNotifications: () -> Unit = {},
-    onNavigateTab: (String) -> Unit = {},
+    onProfileSwitcherClick: () -> Unit = {},
+    onParentLockClick: () -> Unit = {},
     onChannelClick: (String) -> Unit = {},
     onToddlerChannelClick: (String) -> Unit = {}
 ) {
@@ -82,12 +70,10 @@ fun HomeScreen(
     val ageFilter by viewModel.ageFilterFlow.collectAsState()
     val favoriteIds by viewModel.favoriteIdsFlow.collectAsState()
     val isToddler = ageFilter == "TODDLER"
-    val canSearch = !isToddler
     val prefs = remember { viewModel.repository.getPreferences() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var selectedNavTab by remember { mutableStateOf(HomeNavTab.HOME) }
-    var selectedVideosCategory by remember { mutableStateOf<String?>(null) }
+    var selectedFeedCategory by remember { mutableStateOf<String?>(null) }
     var isToddlerCoolingDown by remember(isToddler) {
         mutableStateOf(isToddler && prefs.isToddlerCoolingDown())
     }
@@ -124,19 +110,12 @@ fun HomeScreen(
 
     LaunchedEffect(isToddler) {
         if (isToddler) {
-            if (selectedNavTab != HomeNavTab.HOME) {
-                selectedNavTab = HomeNavTab.HOME
-            }
             state.selectedCategory?.let { sel ->
                 if (!isToddlerAppropriateCategory(sel)) {
                     viewModel.selectCategory(sel)
                 }
             }
-            selectedVideosCategory?.let { sel ->
-                if (!isToddlerAppropriateCategory(sel)) {
-                    selectedVideosCategory = null
-                }
-            }
+            selectedFeedCategory = null
             while (true) {
                 isToddlerCoolingDown = prefs.isToddlerCoolingDown()
                 cooldownRemainingMinutes = prefs.getToddlerCooldownRemainingMinutes()
@@ -152,26 +131,21 @@ fun HomeScreen(
         viewModel.updateRemainingTime()
     }
 
+    val showSwitcher = prefs.hasParentBackupSession() || viewModel.repository.isParentMode()
+
     Scaffold(
         topBar = {
-            Column {
-                FamiTubeTopBar(
-                    remainingMinutes = state.remainingMinutes,
-                    onProfileClick = onNavigateToProfile,
-                    onSearchClick = onSearchClick,
-                    showSearchButton = canSearch,
-                    unreadNotifications = unreadNotifications,
-                    onNotificationsClick = onNavigateToNotifications,
-                    showNotificationsButton = !isToddler
-                )
-                if (!isToddler) {
-                    YouTubeStyleTabBar(
-                        selectedTab = selectedNavTab,
-                        onTabSelected = { selectedNavTab = it },
-                        tabs = listOf(HomeNavTab.HOME, HomeNavTab.VIDEOS, HomeNavTab.CHANNELS)
-                    )
-                }
-            }
+            FamiTubeTopBar(
+                remainingMinutes = state.remainingMinutes,
+                childName = prefs.loggedInName,
+                isToddler = isToddler,
+                unreadNotifications = unreadNotifications,
+                onNotificationsClick = onNavigateToNotifications,
+                showNotificationsButton = !isToddler,
+                showProfileSwitcherButton = !isToddler && showSwitcher,
+                onProfileSwitcherClick = onProfileSwitcherClick,
+                onParentLockClick = onParentLockClick
+            )
         }
     ) { paddingValues ->
         Box(
@@ -215,50 +189,28 @@ fun HomeScreen(
                     }
                 }
             } else {
-                when (selectedNavTab) {
-                    HomeNavTab.HOME -> {
-                        PictureTopicHomeContent(
-                            state = state,
-                            categories = visibleCategories,
-                            isToddler = isToddler,
-                            canSearch = canSearch,
-                            favoriteIds = favoriteIds,
-                            isToddlerCoolingDown = isToddlerCoolingDown,
-                            cooldownRemainingMinutes = cooldownRemainingMinutes,
-                            onWakeToddlerTvClick = { showWakeGate = true },
-                            onToddlerChannelClick = { topic ->
-                                if (isToddlerCoolingDown) {
-                                    Toast.makeText(context, "Shhh... TV is napping 🌙", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    onToddlerChannelClick(topic)
-                                }
-                            },
-                            onSelectCategory = { viewModel.selectCategory(it) },
-                            onSearchClick = onSearchClick,
-                            onVideoClick = onVideoClick,
-                            onChannelClick = onChannelClick
-                        )
-                    }
-                    HomeNavTab.VIDEOS -> {
-                        VideosTabContent(
-                            videos = visibleAllVideos,
-                            categories = visibleCategories,
-                            isToddler = isToddler,
-                            selectedCategory = selectedVideosCategory,
-                            onSelectCategory = { selectedVideosCategory = it },
-                            favoriteIds = favoriteIds,
-                            onVideoClick = onVideoClick,
-                            onChannelClick = onChannelClick
-                        )
-                    }
-                    HomeNavTab.CHANNELS -> {
-                        ChannelsScreen(
-                            repository = viewModel.repository,
-                            onChannelClick = { channel -> onChannelClick(channel.id) },
-                            onVideoClick = onVideoClick
-                        )
-                    }
-                }
+                PictureTopicHomeContent(
+                    state = state,
+                    categories = visibleCategories,
+                    allVideos = visibleAllVideos,
+                    selectedFeedCategory = selectedFeedCategory,
+                    onSelectFeedCategory = { selectedFeedCategory = it },
+                    isToddler = isToddler,
+                    favoriteIds = favoriteIds,
+                    isToddlerCoolingDown = isToddlerCoolingDown,
+                    cooldownRemainingMinutes = cooldownRemainingMinutes,
+                    onWakeToddlerTvClick = { showWakeGate = true },
+                    onToddlerChannelClick = { topic ->
+                        if (isToddlerCoolingDown) {
+                            Toast.makeText(context, "Shhh... TV is napping 🌙", Toast.LENGTH_SHORT).show()
+                        } else {
+                            onToddlerChannelClick(topic)
+                        }
+                    },
+                    onSelectCategory = { viewModel.selectCategory(it) },
+                    onVideoClick = onVideoClick,
+                    onChannelClick = onChannelClick
+                )
             }
         }
     }
@@ -283,20 +235,25 @@ fun HomeScreen(
 private fun PictureTopicHomeContent(
     state: HomeUiState,
     categories: List<Category>,
+    allVideos: List<Video>,
+    selectedFeedCategory: String?,
+    onSelectFeedCategory: (String?) -> Unit,
     isToddler: Boolean,
-    canSearch: Boolean,
     favoriteIds: Set<String>,
     isToddlerCoolingDown: Boolean = false,
     cooldownRemainingMinutes: Int = 0,
     onWakeToddlerTvClick: () -> Unit = {},
     onToddlerChannelClick: (String) -> Unit = {},
     onSelectCategory: (String) -> Unit,
-    onSearchClick: () -> Unit,
     onVideoClick: (String) -> Unit,
     onChannelClick: (String) -> Unit
 ) {
     val selectedCat = state.selectedCategory
     val tileColors = listOf(PinkPrimary, CyanAccent, MintSuccess, YellowWarning, BlueSecondary)
+    val filteredFeedVideos = remember(allVideos, selectedFeedCategory) {
+        val base = if (selectedFeedCategory == null) allVideos else allVideos.filter { it.matchesCategory(selectedFeedCategory) }
+        base.take(15)
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -304,6 +261,80 @@ private fun PictureTopicHomeContent(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (selectedCat == null) {
+            if (!isToddler && state.continueWatchingVideos.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Continue Watching",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(state.continueWatchingVideos, key = { "cw_${it.id}" }) { video ->
+                                Card(
+                                    modifier = Modifier
+                                        .width(196.dp)
+                                        .clickable { onVideoClick(video.id) },
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                ) {
+                                    Column {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(110.dp)
+                                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        ) {
+                                            AsyncImage(
+                                                model = video.thumbnailUrl,
+                                                contentDescription = video.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomEnd)
+                                                    .padding(6.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(Color.Black.copy(alpha = 0.72f))
+                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.PlayArrow,
+                                                    contentDescription = "Resume",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                        Column(modifier = Modifier.padding(10.dp)) {
+                                            Text(
+                                                text = video.title,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = video.channelTitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             item {
                 Column(
                     modifier = Modifier
@@ -318,7 +349,7 @@ private fun PictureTopicHomeContent(
                     )
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
-                        text = if (isToddler) "Tap a channel to tune in — calm, slow-paced loops." else "Tap a picture topic to explore curated safe videos.",
+                        text = if (isToddler) "Tap a channel to tune in — calm, slow-paced loops." else "Tap a picture topic or browse safe videos below.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -447,6 +478,53 @@ private fun PictureTopicHomeContent(
                     }
                 }
             }
+
+            if (!isToddler && allVideos.isNotEmpty()) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Safe Videos",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            item {
+                                CategoryChip(
+                                    name = "All Videos",
+                                    isSelected = selectedFeedCategory == null,
+                                    onClick = { onSelectFeedCategory(null) }
+                                )
+                            }
+                            items(categories) { cat ->
+                                CategoryChip(
+                                    name = displayTopicLabel(cat.name, isToddler = false),
+                                    isSelected = selectedFeedCategory == cat.name,
+                                    onClick = {
+                                        onSelectFeedCategory(if (selectedFeedCategory == cat.name) null else cat.name)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                items(filteredFeedVideos, key = { "feed_${it.id}" }) { video ->
+                    VideoCard(
+                        video = video,
+                        onClick = { onVideoClick(video.id) },
+                        isFavorite = video.id in favoriteIds,
+                        onChannelClick = onChannelClick
+                    )
+                }
+            }
         } else {
             item {
                 Row(
@@ -506,97 +584,6 @@ private fun PictureTopicHomeContent(
                         onChannelClick = onChannelClick
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun VideosTabContent(
-    videos: List<Video>,
-    categories: List<Category>,
-    isToddler: Boolean,
-    selectedCategory: String?,
-    onSelectCategory: (String?) -> Unit,
-    favoriteIds: Set<String>,
-    onVideoClick: (String) -> Unit,
-    onChannelClick: (String) -> Unit
-) {
-    val filtered = remember(videos, selectedCategory) {
-        if (selectedCategory == null) videos
-        else videos.filter { it.matchesCategory(selectedCategory) }
-    }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp)
-    ) {
-        item {
-            // Category filter chips
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                item {
-                    CategoryChip(
-                        name = "All Videos",
-                        isSelected = selectedCategory == null,
-                        onClick = { onSelectCategory(null) }
-                    )
-                }
-                items(categories) { cat ->
-                    CategoryChip(
-                        name = displayTopicLabel(cat.name, isToddler),
-                        isSelected = selectedCategory == cat.name,
-                        onClick = {
-                            onSelectCategory(if (selectedCategory == cat.name) null else cat.name)
-                        }
-                    )
-                }
-            }
-        }
-
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (selectedCategory == null) "Curated Videos (${filtered.size})" else "${displayTopicLabel(selectedCategory, isToddler)} (${filtered.size})",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        if (filtered.isEmpty()) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(40.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No videos found in this category.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 14.sp
-                    )
-                }
-            }
-        } else {
-            items(filtered, key = { it.id }) { video ->
-                VideoCard(
-                    video = video,
-                    onClick = { onVideoClick(video.id) },
-                    isFavorite = video.id in favoriteIds,
-                    onChannelClick = onChannelClick,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                )
             }
         }
     }

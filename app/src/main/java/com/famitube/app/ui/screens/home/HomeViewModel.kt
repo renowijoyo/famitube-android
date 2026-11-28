@@ -17,6 +17,7 @@ data class HomeUiState(
     val selectedCategory: String? = null,
     val videos: List<Video> = emptyList(),
     val allVideos: List<Video> = emptyList(),
+    val continueWatchingVideos: List<Video> = emptyList(),
     val remainingMinutes: Int = 45,
     val errorMessage: String? = null
 )
@@ -45,12 +46,15 @@ class HomeViewModel(
                 .filter { it.name != "All Videos" }
             val allVideosResult = repository.getVideos(ageRating = repository.getPreferences().selectedAgeFilter)
             val allVideos = allVideosResult.getOrDefault(emptyList()).sortedByDescending { it.createdAt }
+            val localHist = repository.getHistoryVideos().getOrDefault(emptyList())
+            val continueWatching = localHist.take(8)
 
             if (categoriesResult.isSuccess || categories.isNotEmpty() || allVideos.isNotEmpty()) {
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     categories = categories,
                     allVideos = allVideos,
+                    continueWatchingVideos = continueWatching,
                     remainingMinutes = remaining,
                     errorMessage = null
                 )

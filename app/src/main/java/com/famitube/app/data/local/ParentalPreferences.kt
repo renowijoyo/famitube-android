@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import com.famitube.app.data.model.AddKidPlaylistItemRequest
 import com.famitube.app.data.model.KidPlaylist
 import com.famitube.app.data.model.KidPlaylistItem
+import com.famitube.app.data.model.ParentChildDto
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +37,10 @@ class ParentalPreferences(context: Context) {
         private const val KEY_USER_EMAIL = "user_email"
         private const val KEY_USER_NAME = "user_name"
         private const val KEY_USER_ROLE = "user_role"
+        private const val KEY_PARENT_BACKUP_TOKEN = "parent_backup_token"
+        private const val KEY_PARENT_BACKUP_EMAIL = "parent_backup_email"
+        private const val KEY_PARENT_BACKUP_NAME = "parent_backup_name"
+        private const val KEY_CACHED_CHILDREN_JSON = "parent_cached_children_json"
         private const val KEY_FAVORITES = "favorite_videos_set"
         private const val KEY_HISTORY = "history_videos_list"
         private const val KEY_KID_PLAYLISTS = "kid_custom_playlists_json"
@@ -212,12 +217,66 @@ class ParentalPreferences(context: Context) {
 
     fun isParentAccount(): Boolean = loggedInRole.equals("PARENT", ignoreCase = true)
 
+    var parentBackupToken: String
+        get() = prefs.getString(KEY_PARENT_BACKUP_TOKEN, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_PARENT_BACKUP_TOKEN, value).apply()
+
+    var parentBackupEmail: String
+        get() = prefs.getString(KEY_PARENT_BACKUP_EMAIL, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_PARENT_BACKUP_EMAIL, value).apply()
+
+    var parentBackupName: String
+        get() = prefs.getString(KEY_PARENT_BACKUP_NAME, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_PARENT_BACKUP_NAME, value).apply()
+
+    fun hasParentBackupSession(): Boolean = parentBackupToken.isNotBlank()
+
+    fun saveCachedChildren(children: List<ParentChildDto>) {
+        prefs.edit().putString(KEY_CACHED_CHILDREN_JSON, gson.toJson(children)).apply()
+    }
+
+    fun getCachedChildren(): List<ParentChildDto> {
+        val raw = prefs.getString(KEY_CACHED_CHILDREN_JSON, null) ?: return emptyList()
+        return try {
+            val type = object : TypeToken<List<ParentChildDto>>() {}.type
+            gson.fromJson<List<ParentChildDto>>(raw, type) ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun applyChildProfilePrefs(child: ParentChildDto) {
+        selectedAgeFilter = child.ageRating.ifBlank { "ALL" }
+        dailyLimitMinutes = child.dailyLimitMinutes
+        if (child.parentPin.isNotBlank()) parentPin = child.parentPin
+        contentLanguage = child.contentLanguage
+        cultureMode = child.cultureMode
+        toddlerLoopMinutes = child.toddlerLoopMinutes
+        toddlerCooldownMinutes = child.toddlerCooldownMinutes
+        if (child.toddlerEnabledTopics.isNotEmpty()) {
+            toddlerEnabledTopics = child.toddlerEnabledTopics
+        }
+        toddlerHiddenVideoIds = child.toddlerHiddenVideoIds
+        val cooldownMs = child.toddlerCooldownUntil?.let { raw ->
+            try {
+                java.time.Instant.parse(raw).toEpochMilli()
+            } catch (_: Exception) {
+                0L
+            }
+        } ?: 0L
+        toddlerCooldownUntilMs = cooldownMs
+    }
+
     fun clearAuthSession() {
         prefs.edit()
             .remove(KEY_AUTH_TOKEN)
             .remove(KEY_USER_EMAIL)
             .remove(KEY_USER_NAME)
             .remove(KEY_USER_ROLE)
+            .remove(KEY_PARENT_BACKUP_TOKEN)
+            .remove(KEY_PARENT_BACKUP_EMAIL)
+            .remove(KEY_PARENT_BACKUP_NAME)
+            .remove(KEY_CACHED_CHILDREN_JSON)
             .apply()
     }
 

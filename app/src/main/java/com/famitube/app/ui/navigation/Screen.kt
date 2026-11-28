@@ -2,9 +2,11 @@
 
 sealed class Screen(val route: String) {
     object Login : Screen("login")
+    object ProfilePicker : Screen("profile_picker")
     object Home : Screen("home")
     object Channels : Screen("channels")
     object Library : Screen("library")
+    object Playlists : Screen("library")
     object Favorites : Screen("favorites")
     object Profile : Screen("profile")
     object Search : Screen("search")

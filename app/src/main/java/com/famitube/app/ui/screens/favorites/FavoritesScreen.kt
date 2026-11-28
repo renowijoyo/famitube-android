@@ -3,6 +3,8 @@
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,7 +26,8 @@ import kotlinx.coroutines.launch
 fun FavoritesScreen(
     repository: FamiTubeRepository,
     onVideoClick: (String) -> Unit,
-    onChannelClick: ((String) -> Unit)? = null
+    onChannelClick: ((String) -> Unit)? = null,
+    onParentLockClick: (() -> Unit)? = null
 ) {
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     var favoriteVideos by remember { mutableStateOf<List<Video>>(emptyList()) }
@@ -99,6 +102,17 @@ fun FavoritesScreen(
         topBar = {
             TopAppBar(
                 title = { Text(if (isToddler) "Favorites" else "My Library", fontWeight = FontWeight.Bold) },
+                actions = {
+                    if (onParentLockClick != null) {
+                        IconButton(onClick = onParentLockClick) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = "Parent Controls",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         }

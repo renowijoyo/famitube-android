@@ -1,11 +1,13 @@
 ﻿package com.famitube.app.ui.components
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -17,17 +19,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.famitube.app.R
+import com.famitube.app.ui.theme.PinkPrimary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FamiTubeTopBar(
-    remainingMinutes: Int,
-    onSearchClick: () -> Unit,
-    onProfileClick: () -> Unit = {},
-    showSearchButton: Boolean = true,
+    remainingMinutes: Int = 45,
+    childName: String = "",
+    isToddler: Boolean = false,
     unreadNotifications: Int = 0,
     onNotificationsClick: () -> Unit = {},
     showNotificationsButton: Boolean = false,
+    showProfileSwitcherButton: Boolean = false,
+    onProfileSwitcherClick: () -> Unit = {},
+    onParentLockClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     TopAppBar(
@@ -49,15 +54,32 @@ fun FamiTubeTopBar(
                 Spacer(modifier = Modifier.width(10.dp))
 
                 Text(
-                    text = "FamiTube",
+                    text = if (isToddler) "FamiTube TV" else "FamiTube",
                     fontWeight = FontWeight.Bold,
                     fontSize = 20.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+
+                if (!isToddler && childName.isNotBlank()) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(PinkPrimary.copy(alpha = 0.14f))
+                            .padding(horizontal = 9.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = childName,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PinkPrimary
+                        )
+                    }
+                }
             }
         },
         actions = {
-            if (showNotificationsButton) {
+            if (!isToddler && showNotificationsButton) {
                 IconButton(onClick = onNotificationsClick) {
                     BadgedBox(
                         badge = {
@@ -77,14 +99,22 @@ fun FamiTubeTopBar(
                 }
             }
 
-            if (showSearchButton) {
-                IconButton(onClick = onSearchClick) {
+            if (!isToddler && showProfileSwitcherButton) {
+                IconButton(onClick = onProfileSwitcherClick) {
                     Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = "Search Safe Videos",
+                        imageVector = Icons.Default.People,
+                        contentDescription = "Switch Profile",
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
+            }
+
+            IconButton(onClick = onParentLockClick) {
+                Icon(
+                    imageVector = Icons.Default.Lock,
+                    contentDescription = "Parent Controls",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     )

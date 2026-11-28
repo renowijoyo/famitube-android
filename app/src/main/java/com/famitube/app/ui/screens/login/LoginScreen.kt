@@ -40,9 +40,10 @@ import com.famitube.app.ui.theme.*
 import kotlinx.coroutines.launch
 
 enum class AuthMode {
-    CHILD_LOGIN,
     PARENT_LOGIN,
-    PARENT_REGISTER
+    PARENT_REGISTER,
+    PAIR_DEVICE,
+    LEGACY_CHILD_LOGIN
 }
 
 @Composable
@@ -53,12 +54,13 @@ fun LoginScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var authMode by remember { mutableStateOf(AuthMode.CHILD_LOGIN) }
+    var authMode by remember { mutableStateOf(AuthMode.PARENT_LOGIN) }
 
     // Form fields
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var pairCode by remember { mutableStateOf("") }
     var referralCode by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
 
@@ -170,7 +172,7 @@ fun LoginScreen(
             Spacer(modifier = Modifier.height(14.dp))
 
             Text(
-                text = if (isParent) "FamiTube Parent Studio" else "FamiTube Kids",
+                text = if (isParent) "FamiTube Parent" else "Pair Kid Device",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onBackground
@@ -180,9 +182,10 @@ fun LoginScreen(
 
             Text(
                 text = when (authMode) {
-                    AuthMode.CHILD_LOGIN -> "Safe, algorithm-free video & learning space for kids"
-                    AuthMode.PARENT_LOGIN -> "Manage child profiles, PIN safety & family settings"
-                    AuthMode.PARENT_REGISTER -> "Create your new FamiTube parent account"
+                    AuthMode.PARENT_LOGIN -> "Sign in once as a parent, then tap \"Who's Watching?\" for any child"
+                    AuthMode.PARENT_REGISTER -> "Create your free parent account to set up child profiles"
+                    AuthMode.PAIR_DEVICE -> "Enter the 6-digit pairing code shown in Parent Mode"
+                    AuthMode.LEGACY_CHILD_LOGIN -> "Sign in with a child email & password"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -192,7 +195,7 @@ fun LoginScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Main Auth Selector Tabs (Child vs Parent)
+            // Main Auth Selector Tabs (Parent vs Pair Kid Device)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -200,30 +203,6 @@ fun LoginScreen(
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .padding(4.dp)
             ) {
-                // Child Mode Tab
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (!isParent) PinkPrimary else Color.Transparent)
-                        .clickable {
-                            authMode = AuthMode.CHILD_LOGIN
-                            errorMessage = null
-                            successMessage = null
-                        }
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "👶 Kids Login",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            color = if (!isParent) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
                 // Parent Mode Tab
                 Box(
                     modifier = Modifier
@@ -238,14 +217,34 @@ fun LoginScreen(
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "🛡️ Parent / Studio",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            color = if (isParent) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = "🛡️ Parent Sign In",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = if (isParent) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                // Pair Kid Device Tab
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (!isParent) PinkPrimary else Color.Transparent)
+                        .clickable {
+                            authMode = AuthMode.PAIR_DEVICE
+                            errorMessage = null
+                            successMessage = null
+                        }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "📱 Pair Kid Device",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = if (!isParent) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
@@ -274,7 +273,8 @@ fun LoginScreen(
                         Row(verticalAlignment = Alignment.Top) {
                             Icon(
                                 imageVector = when (authMode) {
-                                    AuthMode.CHILD_LOGIN -> Icons.Rounded.Face
+                                    AuthMode.PAIR_DEVICE -> Icons.Rounded.PhonelinkSetup
+                                    AuthMode.LEGACY_CHILD_LOGIN -> Icons.Rounded.Face
                                     AuthMode.PARENT_LOGIN -> Icons.Rounded.VerifiedUser
                                     AuthMode.PARENT_REGISTER -> Icons.Rounded.PersonAdd
                                 },
@@ -287,12 +287,14 @@ fun LoginScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = when (authMode) {
-                                    AuthMode.CHILD_LOGIN ->
-                                        "Child profiles use the email & password set up by their parent inside Parent Studio."
+                                    AuthMode.PAIR_DEVICE ->
+                                        "On your parent's phone, open Parent Mode → My Kids → Pair Device to generate a 6-digit code."
+                                    AuthMode.LEGACY_CHILD_LOGIN ->
+                                        "Legacy email login for child profiles configured with an email & password."
                                     AuthMode.PARENT_LOGIN ->
-                                        "Sign in to your parent account to manage safety controls, daily screen time, and approve YouTube requests."
+                                        "Sign in as a parent to manage profiles, screen time, and approve YouTube requests — or hand this device straight to a child."
                                     AuthMode.PARENT_REGISTER ->
-                                        "New to FamiTube? Create your parent account below to set up child profiles and access free curated channels."
+                                        "New to FamiTube? Create your parent account below to add passwordless child profiles in seconds."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = themeColor,
@@ -304,68 +306,91 @@ fun LoginScreen(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // If registering, show Name field
-                    AnimatedVisibility(visible = authMode == AuthMode.PARENT_REGISTER) {
-                        Column {
-                            OutlinedTextField(
-                                value = name,
-                                onValueChange = { name = it; errorMessage = null },
-                                label = { Text("Parent / Guardian Name") },
-                                placeholder = { Text("e.g. Sarah or Mom") },
-                                leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                        }
-                    }
-
-                    // Email Field
-                    OutlinedTextField(
-                        value = email,
-                        onValueChange = { email = it; errorMessage = null },
-                        label = {
-                            Text(
-                                when (authMode) {
-                                    AuthMode.CHILD_LOGIN -> "Child Email / Gmail"
-                                    AuthMode.PARENT_LOGIN, AuthMode.PARENT_REGISTER -> "Parent Email Address"
-                                }
-                            )
-                        },
-                        placeholder = {
-                            Text(if (isParent) "parent@example.com" else "kid@example.com")
-                        },
-                        leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Password Field
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it; errorMessage = null },
-                        label = { Text("Password") },
-                        placeholder = { Text(if (authMode == AuthMode.PARENT_REGISTER) "At least 6 characters" else "••••••••") },
-                        leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
-                        trailingIcon = {
-                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                Icon(
-                                    imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                    if (authMode == AuthMode.PAIR_DEVICE) {
+                        OutlinedTextField(
+                            value = pairCode,
+                            onValueChange = { raw ->
+                                pairCode = raw.filter(Char::isDigit).take(6)
+                                errorMessage = null
+                            },
+                            label = { Text("6-Digit Pairing Code") },
+                            placeholder = { Text("123456") },
+                            leadingIcon = { Icon(Icons.Rounded.Pin, contentDescription = null) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            textStyle = LocalTextStyle.current.copy(
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 6.sp,
+                                textAlign = TextAlign.Center
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else {
+                        // If registering, show Name field
+                        AnimatedVisibility(visible = authMode == AuthMode.PARENT_REGISTER) {
+                            Column {
+                                OutlinedTextField(
+                                    value = name,
+                                    onValueChange = { name = it; errorMessage = null },
+                                    label = { Text("Parent / Guardian Name") },
+                                    placeholder = { Text("e.g. Sarah or Mom") },
+                                    leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
                                 )
+                                Spacer(modifier = Modifier.height(12.dp))
                             }
-                        },
-                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                        }
+
+                        // Email Field
+                        OutlinedTextField(
+                            value = email,
+                            onValueChange = { email = it; errorMessage = null },
+                            label = {
+                                Text(
+                                    when (authMode) {
+                                        AuthMode.LEGACY_CHILD_LOGIN -> "Child Email"
+                                        else -> "Parent Email Address"
+                                    }
+                                )
+                            },
+                            placeholder = {
+                                Text(if (isParent) "parent@example.com" else "kid@example.com")
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // Password Field
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = { password = it; errorMessage = null },
+                            label = { Text("Password") },
+                            placeholder = { Text(if (authMode == AuthMode.PARENT_REGISTER) "At least 6 characters" else "••••••••") },
+                            leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+                            trailingIcon = {
+                                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                    Icon(
+                                        imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = if (passwordVisible) "Hide password" else "Show password"
+                                    )
+                                }
+                            },
+                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
 
                     // If registering, show optional Referral Code field
                     AnimatedVisibility(visible = authMode == AuthMode.PARENT_REGISTER) {
@@ -432,20 +457,27 @@ fun LoginScreen(
 
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    // Primary Action Button (Sign In or Register)
+                    // Primary Action Button (Sign In, Register, or Pair Device)
                     Button(
                         onClick = {
-                            if (email.isBlank() || password.isBlank()) {
-                                errorMessage = "Please enter both email and password."
-                                return@Button
-                            }
-                            if (authMode == AuthMode.PARENT_REGISTER && name.isBlank()) {
-                                errorMessage = "Please enter your name."
-                                return@Button
-                            }
-                            if (authMode == AuthMode.PARENT_REGISTER && password.length < 6) {
-                                errorMessage = "Password must be at least 6 characters."
-                                return@Button
+                            if (authMode == AuthMode.PAIR_DEVICE) {
+                                if (pairCode.length != 6) {
+                                    errorMessage = "Please enter the 6-digit pairing code."
+                                    return@Button
+                                }
+                            } else {
+                                if (email.isBlank() || password.isBlank()) {
+                                    errorMessage = "Please enter both email and password."
+                                    return@Button
+                                }
+                                if (authMode == AuthMode.PARENT_REGISTER && name.isBlank()) {
+                                    errorMessage = "Please enter your name."
+                                    return@Button
+                                }
+                                if (authMode == AuthMode.PARENT_REGISTER && password.length < 6) {
+                                    errorMessage = "Password must be at least 6 characters."
+                                    return@Button
+                                }
                             }
 
                             isLoading = true
@@ -454,7 +486,13 @@ fun LoginScreen(
 
                             scope.launch {
                                 when (authMode) {
-                                    AuthMode.CHILD_LOGIN -> {
+                                    AuthMode.PAIR_DEVICE -> {
+                                        val result = repository.pairChildDevice(pairCode)
+                                        isLoading = false
+                                        result.onSuccess { onLoginSuccess() }
+                                            .onFailure { err -> errorMessage = err.message ?: "Unable to link kid device." }
+                                    }
+                                    AuthMode.LEGACY_CHILD_LOGIN -> {
                                         val result = repository.loginChild(email, password)
                                         isLoading = false
                                         result.onSuccess { onLoginSuccess() }
@@ -500,13 +538,37 @@ fun LoginScreen(
                         } else {
                             Text(
                                 text = when (authMode) {
-                                    AuthMode.CHILD_LOGIN -> "Sign In as Child ▶"
+                                    AuthMode.PAIR_DEVICE -> "Link Kid Device ▶"
+                                    AuthMode.LEGACY_CHILD_LOGIN -> "Sign In as Child ▶"
                                     AuthMode.PARENT_LOGIN -> "Sign In as Parent 🛡️"
                                     AuthMode.PARENT_REGISTER -> "Create Parent Account ✨"
                                 },
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 15.sp
                             )
+                        }
+                    }
+
+                    if (!isParent) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    authMode = if (authMode == AuthMode.PAIR_DEVICE) AuthMode.LEGACY_CHILD_LOGIN else AuthMode.PAIR_DEVICE
+                                    errorMessage = null
+                                    successMessage = null
+                                }
+                            ) {
+                                Text(
+                                    text = if (authMode == AuthMode.PAIR_DEVICE) "Use legacy child email & password instead" else "← Back to 6-digit pairing code",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = PinkPrimary
+                                )
+                            }
                         }
                     }
 

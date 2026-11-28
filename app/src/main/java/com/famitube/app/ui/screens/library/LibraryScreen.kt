@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.VideoLibrary
@@ -26,9 +27,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.famitube.app.data.model.AgeRating
 import com.famitube.app.data.model.KidPlaylist
 import com.famitube.app.data.model.KidPlaylistItem
+import com.famitube.app.data.model.SourceType
+import com.famitube.app.data.model.Video
 import com.famitube.app.data.repository.FamiTubeRepository
+import com.famitube.app.ui.components.VideoCard
 import com.famitube.app.ui.theme.BlueSecondary
 import com.famitube.app.ui.theme.PinkPrimary
 import kotlinx.coroutines.launch
@@ -38,26 +43,54 @@ import kotlinx.coroutines.launch
 fun LibraryScreen(
     repository: FamiTubeRepository,
     onVideoClick: (String) -> Unit,
+    onChannelClick: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    var selectedSection by remember { mutableIntStateOf(0) } // 0 = Favorites, 1 = My Lists, 2 = History
     var playlists by remember { mutableStateOf<List<KidPlaylist>>(emptyList()) }
+    var favoriteVideos by remember { mutableStateOf<List<Video>>(emptyList()) }
+    var historyVideos by remember { mutableStateOf<List<Video>>(emptyList()) }
     var selectedPlaylistId by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var newTitle by remember { mutableStateOf("") }
     var playlistToDelete by remember { mutableStateOf<KidPlaylist?>(null) }
+    val favoriteIds by repository.favoriteIdsFlow.collectAsState()
     val scope = rememberCoroutineScope()
 
-    val refreshPlaylists = {
+    val refreshAll = {
         scope.launch {
-            val res = repository.getKidPlaylists()
-            playlists = res.getOrDefault(emptyList())
+            val plRes = repository.getKidPlaylists()
+            val favRes = repository.getFavoriteVideos()
+            val localHist = repository.getHistoryVideos().getOrDefault(emptyList())
+            val serverHist = repository.getKidHistory().getOrDefault(emptyList())
+            val mappedServer = serverHist.map { item ->
+                val resolvedId = item.videoId ?: item.youtubeVideoId?.let { "yt:$it" } ?: item.itemKey
+                Video(
+                    id = resolvedId,
+                    title = item.title,
+                    description = if (item.isApprovedSearch) "Parent-approved YouTube video" else "",
+                    sourceType = if (item.sourceType == "DIRECT") SourceType.DIRECT else SourceType.YOUTUBE,
+                    sourceUrl = item.sourceUrl,
+                    youtubeVideoId = item.youtubeVideoId,
+                    thumbnailUrl = item.thumbnailUrl,
+                    channelId = "",
+                    channelTitle = item.channelTitle,
+                    channelAvatar = "",
+                    category = if (item.isApprovedSearch) "Approved Search" else "History",
+                    ageRating = AgeRating.ALL
+                )
+            }
+            val seenIds = mappedServer.map { it.id }.toSet()
+            playlists = plRes.getOrDefault(emptyList())
+            favoriteVideos = favRes.getOrDefault(emptyList())
+            historyVideos = mappedServer + localHist.filter { it.id !in seenIds }
             isLoading = false
         }
     }
 
-    LaunchedEffect(Unit) {
-        refreshPlaylists()
+    LaunchedEffect(favoriteIds) {
+        refreshAll()
     }
 
     val selectedPlaylist = playlists.find { it.id == selectedPlaylistId }
@@ -68,7 +101,7 @@ fun LibraryScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = if (selectedPlaylist != null) selectedPlaylist.title else "Library",
+                        text = if (selectedPlaylist != null) selectedPlaylist.title else "Saved",
                         fontWeight = FontWeight.Bold
                     )
                 },
@@ -77,12 +110,12 @@ fun LibraryScreen(
                         IconButton(onClick = { selectedPlaylistId = null }) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back to Library"
+                                contentDescription = "Back to Saved"
                             )
                         }
                     } else {
                         Icon(
-                            imageVector = Icons.Default.VideoLibrary,
+                            imageVector = Icons.Default.Favorite,
                             contentDescription = null,
                             tint = PinkPrimary,
                             modifier = Modifier.padding(start = 16.dp, end = 8.dp)
@@ -90,7 +123,7 @@ fun LibraryScreen(
                     }
                 },
                 actions = {
-                    if (selectedPlaylist == null) {
+                    if (selectedPlaylist == null && selectedSection == 1) {
                         Button(
                             onClick = {
                                 newTitle = ""
@@ -109,7 +142,7 @@ fun LibraryScreen(
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("New List", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
-                    } else {
+                    } else if (selectedPlaylist != null) {
                         IconButton(onClick = { playlistToDelete = selectedPlaylist }) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
@@ -125,72 +158,178 @@ fun LibraryScreen(
             )
         }
     ) { paddingValues ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
                 .padding(paddingValues)
         ) {
-            if (isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.align(Alignment.Center),
-                    color = PinkPrimary
-                )
-            } else if (selectedPlaylist != null) {
-                // Detail view of the selected playlist
-                PlaylistDetailContent(
-                    playlist = selectedPlaylist,
-                    onVideoClick = onVideoClick,
-                    onPlayAll = {
-                        val firstVideoId = selectedPlaylist.items.firstOrNull()?.let {
-                            it.youtubeVideoId ?: it.videoId ?: it.key
+            if (selectedPlaylist == null) {
+                TabRow(
+                    selectedTabIndex = selectedSection,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = PinkPrimary
+                ) {
+                    Tab(
+                        selected = selectedSection == 0,
+                        onClick = { selectedSection = 0 },
+                        text = { Text("Favorites (${favoriteVideos.size})", fontWeight = FontWeight.SemiBold) }
+                    )
+                    Tab(
+                        selected = selectedSection == 1,
+                        onClick = { selectedSection = 1 },
+                        text = { Text("My Lists (${playlists.size})", fontWeight = FontWeight.SemiBold) }
+                    )
+                    Tab(
+                        selected = selectedSection == 2,
+                        onClick = { selectedSection = 2 },
+                        text = { Text("History (${historyVideos.size})", fontWeight = FontWeight.SemiBold) }
+                    )
+                }
+            }
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.align(Alignment.Center),
+                        color = PinkPrimary
+                    )
+                } else if (selectedPlaylist != null) {
+                    PlaylistDetailContent(
+                        playlist = selectedPlaylist,
+                        onVideoClick = onVideoClick,
+                        onPlayAll = {
+                            val firstVideoId = selectedPlaylist.items.firstOrNull()?.let {
+                                it.youtubeVideoId ?: it.videoId ?: it.key
+                            }
+                            if (firstVideoId != null) onVideoClick(firstVideoId)
+                        },
+                        onRemoveItem = { itemKey ->
+                            scope.launch {
+                                val res = repository.removeKidPlaylistItem(selectedPlaylist.id, itemKey)
+                                if (res.isSuccess) {
+                                    playlists = playlists.map {
+                                        if (it.id == selectedPlaylist.id) res.getOrNull() ?: it else it
+                                    }
+                                }
+                            }
                         }
-                        if (firstVideoId != null) onVideoClick(firstVideoId)
-                    },
-                    onRemoveItem = { itemKey ->
-                        scope.launch {
-                            val res = repository.removeKidPlaylistItem(selectedPlaylist.id, itemKey)
-                            if (res.isSuccess) {
-                                playlists = playlists.map {
-                                    if (it.id == selectedPlaylist.id) res.getOrNull() ?: it else it
+                    )
+                } else when (selectedSection) {
+                    0 -> {
+                        if (favoriteVideos.isEmpty()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(32.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text("❤️", fontSize = 40.sp)
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = "No favorites saved yet",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Tap the heart on any video to keep it here!",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(favoriteVideos, key = { "fav_${it.id}" }) { video ->
+                                    VideoCard(
+                                        video = video,
+                                        onClick = { onVideoClick(video.id) },
+                                        isFavorite = video.id in favoriteIds,
+                                        onChannelClick = onChannelClick
+                                    )
                                 }
                             }
                         }
                     }
-                )
-            } else {
-                // Library Overview: List of child's playlists
-                if (playlists.isEmpty()) {
-                    EmptyLibraryView(onCreateClick = {
-                        newTitle = ""
-                        showCreateDialog = true
-                    })
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        item {
-                            Text(
-                                text = "My Custom Lists (${playlists.size})",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Your own safe video collections. Tap to view or add videos from the player.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                    1 -> {
+                        if (playlists.isEmpty()) {
+                            EmptyLibraryView(onCreateClick = {
+                                newTitle = ""
+                                showCreateDialog = true
+                            })
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                item {
+                                    Text(
+                                        text = "My Custom Lists (${playlists.size})",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "Your own safe video collections. Tap to view or add videos from the player.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
 
-                        items(playlists, key = { it.id }) { playlist ->
-                            KidPlaylistCard(
-                                playlist = playlist,
-                                onClick = { selectedPlaylistId = playlist.id },
-                                onDelete = { playlistToDelete = playlist }
-                            )
+                                items(playlists, key = { it.id }) { playlist ->
+                                    KidPlaylistCard(
+                                        playlist = playlist,
+                                        onClick = { selectedPlaylistId = playlist.id },
+                                        onDelete = { playlistToDelete = playlist }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    else -> {
+                        if (historyVideos.isEmpty()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(32.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = "No watch history yet",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Videos you watch will appear here so you can jump back in.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(historyVideos, key = { "hist_${it.id}" }) { video ->
+                                    VideoCard(
+                                        video = video,
+                                        onClick = { onVideoClick(video.id) },
+                                        isFavorite = video.id in favoriteIds,
+                                        onChannelClick = onChannelClick
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -232,7 +371,7 @@ fun LibraryScreen(
                             scope.launch {
                                 val res = repository.createKidPlaylist(title)
                                 if (res.isSuccess) {
-                                    refreshPlaylists()
+                                    refreshAll()
                                     res.getOrNull()?.let { selectedPlaylistId = it.id }
                                 }
                             }
@@ -269,7 +408,7 @@ fun LibraryScreen(
                             if (selectedPlaylistId == toDelete.id) selectedPlaylistId = null
                             scope.launch {
                                 repository.deleteKidPlaylist(toDelete.id)
-                                refreshPlaylists()
+                                refreshAll()
                             }
                         }
                     },
