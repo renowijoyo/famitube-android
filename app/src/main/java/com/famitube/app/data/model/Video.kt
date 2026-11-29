@@ -112,3 +112,31 @@ fun Video.matchesCategory(targetCategory: String): Boolean {
         tl == lower || tl == "category:$lower"
     }
 }
+
+/**
+ * Deterministic 32-bit FNV-1a hash used for calm daily rotation (rotates once per day, not per pull).
+ */
+fun calmDailyHash(seed: String, key: String): UInt {
+    var hash = 2166136261u
+    val input = "$seed:$key"
+    for (ch in input) {
+        hash = hash xor ch.code.toUInt()
+        hash *= 16777619u
+    }
+    return hash
+}
+
+fun Video.isWatchedIn(watchedKeys: Set<String>): Boolean {
+    if (id in watchedKeys) return true
+    val ytId = youtubeVideoId
+    return !ytId.isNullOrBlank() && ytId in watchedKeys
+}
+
+fun List<Video>.sortedCalmFresh(seed: String, watchedKeys: Set<String>): List<Video> {
+    return sortedWith(
+        compareBy<Video>(
+            { if (it.isWatchedIn(watchedKeys)) 1 else 0 },
+            { calmDailyHash(seed, it.id) }
+        )
+    )
+}

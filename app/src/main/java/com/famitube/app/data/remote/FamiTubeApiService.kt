@@ -40,6 +40,11 @@ interface FamiTubeApiService {
         @Query("ageRating") ageRating: String? = null
     ): ApiResponse<KidsFeedData>
 
+    @GET("kids/home-shelves")
+    suspend fun getKidHomeShelves(
+        @Query("childId") childId: String? = null
+    ): ApiResponse<HomeShelvesDataDto>
+
     @GET("kids/toddler-tv")
     suspend fun getToddlerTv(
         @Query("childId") childId: String? = null

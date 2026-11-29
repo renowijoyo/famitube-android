@@ -191,6 +191,25 @@ data class KidsFeedData(
     @SerializedName("parentalSettings") val parentalSettings: ParentalSettingsDto? = null
 )
 
+data class HomeShelfVideoDto(
+    @SerializedName("youtubeVideoId") val youtubeVideoId: String,
+    @SerializedName("curatedVideoId") val curatedVideoId: String? = null,
+    @SerializedName("title") val title: String,
+    @SerializedName("channelTitle") val channelTitle: String = "YouTube",
+    @SerializedName("channelHandle") val channelHandle: String? = null,
+    @SerializedName("thumbnailUrl") val thumbnailUrl: String = "",
+    @SerializedName("publishedAt") val publishedAt: String? = null,
+    @SerializedName("badgeLabel") val badgeLabel: String? = null
+)
+
+data class HomeShelvesDataDto(
+    @SerializedName("dailySeed") val dailySeed: String = "",
+    @SerializedName("watchedKeys") val watchedKeys: List<String> = emptyList(),
+    @SerializedName("parentApproved") val parentApproved: List<HomeShelfVideoDto> = emptyList(),
+    @SerializedName("trustedChannelVideos") val trustedChannelVideos: List<HomeShelfVideoDto> = emptyList(),
+    @SerializedName("trustedChannelsCount") val trustedChannelsCount: Int = 0
+)
+
 // ==========================================
 // KID YOUTUBE SEARCH, HISTORY & PLAYLISTS
 // ==========================================

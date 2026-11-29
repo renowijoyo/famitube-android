@@ -281,6 +281,13 @@ fun FamiTubeNavGraph(
                         onToddlerChannelClick = { topic ->
                             navController.navigate(Screen.ToddlerTvPlayer.createRoute(topic))
                         },
+                        onOpenChannelsTab = {
+                            navController.navigate(Screen.Channels.route) {
+                                popUpTo(Screen.Home.route) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
                         unreadNotifications = unreadNotifications,
                         onNavigateToNotifications = {
                             navController.navigate(Screen.Notifications.route)

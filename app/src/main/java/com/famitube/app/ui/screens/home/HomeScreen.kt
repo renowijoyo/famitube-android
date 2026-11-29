@@ -34,7 +34,10 @@ import coil.compose.AsyncImage
 import com.famitube.app.R
 import com.famitube.app.data.model.AgeRating
 import com.famitube.app.data.model.Category
+import com.famitube.app.data.model.HomeShelfVideoDto
 import com.famitube.app.data.model.Video
+import com.famitube.app.data.model.calmDailyHash
+import com.famitube.app.data.model.isWatchedIn
 import com.famitube.app.data.model.matchesCategory
 import com.famitube.app.data.model.resolvedCategories
 import com.famitube.app.ui.components.CategoryChip
@@ -64,12 +67,15 @@ fun HomeScreen(
     onProfileSwitcherClick: () -> Unit = {},
     onParentLockClick: () -> Unit = {},
     onChannelClick: (String) -> Unit = {},
-    onToddlerChannelClick: (String) -> Unit = {}
+    onToddlerChannelClick: (String) -> Unit = {},
+    onOpenChannelsTab: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     val ageFilter by viewModel.ageFilterFlow.collectAsState()
     val favoriteIds by viewModel.favoriteIdsFlow.collectAsState()
     val isToddler = ageFilter == "TODDLER"
+    val isYoungKids = ageFilter == "YOUNG_KIDS"
+    val isOlderKids = !isToddler && !isYoungKids
     val prefs = remember { viewModel.repository.getPreferences() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -188,6 +194,26 @@ fun HomeScreen(
                         Text("Retry")
                     }
                 }
+            } else if (isOlderKids) {
+                OlderKidsHomeContent(
+                    state = state,
+                    categories = visibleCategories,
+                    allVideos = visibleAllVideos,
+                    favoriteIds = favoriteIds,
+                    onSelectCategory = { viewModel.selectCategory(it) },
+                    onVideoClick = onVideoClick,
+                    onChannelClick = onChannelClick,
+                    onShelfVideoClick = { item ->
+                        viewModel.openShelfVideo(
+                            item = item,
+                            onNavigateToVideo = onVideoClick,
+                            onBlockedMessage = { msg ->
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    },
+                    onOpenChannelsTab = onOpenChannelsTab
+                )
             } else {
                 PictureTopicHomeContent(
                     state = state,
@@ -209,7 +235,16 @@ fun HomeScreen(
                     },
                     onSelectCategory = { viewModel.selectCategory(it) },
                     onVideoClick = onVideoClick,
-                    onChannelClick = onChannelClick
+                    onChannelClick = onChannelClick,
+                    onShelfVideoClick = { item ->
+                        viewModel.openShelfVideo(
+                            item = item,
+                            onNavigateToVideo = onVideoClick,
+                            onBlockedMessage = { msg ->
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    }
                 )
             }
         }
@@ -232,6 +267,576 @@ fun HomeScreen(
 }
 
 @Composable
+private fun ContinueWatchingShelf(
+    videos: List<Video>,
+    onVideoClick: (String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "Continue Watching",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(videos, key = { "cw_${it.id}" }) { video ->
+                Card(
+                    modifier = Modifier
+                        .width(196.dp)
+                        .clickable { onVideoClick(video.id) },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(110.dp)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            AsyncImage(
+                                model = video.thumbnailUrl,
+                                contentDescription = video.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(6.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color.Black.copy(alpha = 0.72f))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = "Resume",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = video.title,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = video.channelTitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExternalVideoShelfRow(
+    title: String,
+    subtitle: String?,
+    items: List<HomeShelfVideoDto>,
+    watchedKeys: Set<String>,
+    accentColor: Color,
+    keyPrefix: String,
+    onItemClick: (HomeShelfVideoDto) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(items, key = { "${keyPrefix}_${it.youtubeVideoId}" }) { item ->
+                val isWatched = item.youtubeVideoId in watchedKeys ||
+                    (!item.curatedVideoId.isNullOrBlank() && item.curatedVideoId in watchedKeys)
+                Card(
+                    modifier = Modifier
+                        .width(216.dp)
+                        .clickable { onItemClick(item) },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(16f / 9f)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            AsyncImage(
+                                model = item.thumbnailUrl,
+                                contentDescription = item.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (!item.badgeLabel.isNullOrBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(6.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(accentColor.copy(alpha = 0.92f))
+                                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = item.badgeLabel,
+                                        color = Color.Black,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            if (isWatched) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(6.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color.Black.copy(alpha = 0.72f))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "Watched ✓",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = item.channelTitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CuratedShelfRow(
+    title: String,
+    subtitle: String? = null,
+    videos: List<Video>,
+    watchedKeys: Set<String>,
+    keyPrefix: String,
+    actionLabel: String? = null,
+    onActionClick: (() -> Unit)? = null,
+    onVideoClick: (String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (!actionLabel.isNullOrBlank() && onActionClick != null) {
+                TextButton(
+                    onClick = onActionClick,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = actionLabel,
+                        color = PinkPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(videos, key = { "${keyPrefix}_${it.id}" }) { video ->
+                val isWatched = video.isWatchedIn(watchedKeys)
+                Card(
+                    modifier = Modifier
+                        .width(210.dp)
+                        .clickable { onVideoClick(video.id) },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(16f / 9f)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            AsyncImage(
+                                model = video.thumbnailUrl,
+                                contentDescription = video.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (isWatched) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(6.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color.Black.copy(alpha = 0.72f))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "Watched ✓",
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            if (video.duration > 0) {
+                                val mins = video.duration / 60
+                                val secs = video.duration % 60
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(6.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color.Black.copy(alpha = 0.72f))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = String.format("%d:%02d", mins, secs),
+                                        color = Color.White,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = video.title,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = video.channelTitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OlderKidsHomeContent(
+    state: HomeUiState,
+    categories: List<Category>,
+    allVideos: List<Video>,
+    favoriteIds: Set<String>,
+    onSelectCategory: (String?) -> Unit,
+    onVideoClick: (String) -> Unit,
+    onChannelClick: (String) -> Unit,
+    onShelfVideoClick: (HomeShelfVideoDto) -> Unit,
+    onOpenChannelsTab: () -> Unit
+) {
+    val selectedCat = state.selectedCategory
+    val dailyPicks = remember(allVideos, state.watchedKeys) {
+        val unwatched = allVideos.filterNot { it.isWatchedIn(state.watchedKeys) }
+        (if (unwatched.size >= 4) unwatched else allVideos).take(8)
+    }
+    val spotlightRows = remember(categories, allVideos, state.dailySeed) {
+        categories
+            .map { cat -> cat to allVideos.filter { it.matchesCategory(cat.name) } }
+            .filter { (_, list) -> list.size >= 3 }
+            .sortedBy { (cat, _) -> calmDailyHash(state.dailySeed, "cat:${cat.name}") }
+            .take(3)
+    }
+    val exploreFeed = remember(allVideos) {
+        allVideos.take(40)
+    }
+    val (topicUnwatched, topicWatched) = remember(state.videos, state.watchedKeys) {
+        state.videos.partition { !it.isWatchedIn(state.watchedKeys) }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // Compact Topic Filter Chips replace the nursery 2-col picture grid for Older Kids (7+)
+        item {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item {
+                    CategoryChip(
+                        name = "✨ For Today",
+                        isSelected = selectedCat == null,
+                        onClick = { onSelectCategory(null) }
+                    )
+                }
+                items(categories, key = { "chip_${it.id}" }) { cat ->
+                    CategoryChip(
+                        name = "${topicEmojiForCategory(cat.name)} ${cat.name}",
+                        isSelected = selectedCat == cat.name,
+                        onClick = { onSelectCategory(cat.name) }
+                    )
+                }
+            }
+        }
+
+        if (selectedCat == null) {
+            if (state.continueWatchingVideos.isNotEmpty()) {
+                item {
+                    ContinueWatchingShelf(
+                        videos = state.continueWatchingVideos,
+                        onVideoClick = onVideoClick
+                    )
+                }
+            }
+
+            if (state.parentApprovedVideos.isNotEmpty()) {
+                item {
+                    ExternalVideoShelfRow(
+                        title = "From Grown-Ups",
+                        subtitle = "Videos shared or approved by your parent",
+                        items = state.parentApprovedVideos,
+                        watchedKeys = state.watchedKeys,
+                        accentColor = GreenSuccess,
+                        keyPrefix = "ok_parent",
+                        onItemClick = onShelfVideoClick
+                    )
+                }
+            }
+
+            if (state.trustedChannelVideos.isNotEmpty()) {
+                item {
+                    ExternalVideoShelfRow(
+                        title = "New From Your @Channels",
+                        subtitle = "Latest uploads from your Parent-Trusted YouTube channels",
+                        items = state.trustedChannelVideos,
+                        watchedKeys = state.watchedKeys,
+                        accentColor = CyanAccent,
+                        keyPrefix = "ok_trusted",
+                        onItemClick = onShelfVideoClick
+                    )
+                }
+            } else if (!state.isLoadingShelves && state.trustedChannelsCount == 0) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Want fresh creator uploads here?",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "Subscribe to @SciShowKids or @NatGeoKids in Channels — once Trusted by a parent, new videos appear right here.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onOpenChannelsTab,
+                                shape = RoundedCornerShape(99.dp)
+                            ) {
+                                Text("Channels", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (dailyPicks.isNotEmpty()) {
+                item {
+                    CuratedShelfRow(
+                        title = "Today's Fresh Picks",
+                        subtitle = "Refreshes each morning • Unwatched first",
+                        videos = dailyPicks,
+                        watchedKeys = state.watchedKeys,
+                        keyPrefix = "ok_daily",
+                        onVideoClick = onVideoClick
+                    )
+                }
+            }
+
+            spotlightRows.forEach { (cat, catVideos) ->
+                item(key = "spotlight_${cat.id}") {
+                    CuratedShelfRow(
+                        title = "${topicEmojiForCategory(cat.name)} ${cat.name}",
+                        videos = catVideos.take(6),
+                        watchedKeys = state.watchedKeys,
+                        keyPrefix = "spot_${cat.id}",
+                        actionLabel = "See all →",
+                        onActionClick = { onSelectCategory(cat.name) },
+                        onVideoClick = onVideoClick
+                    )
+                }
+            }
+
+            if (exploreFeed.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "Explore More Safe Videos",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+                items(exploreFeed, key = { "ok_feed_${it.id}" }) { video ->
+                    VideoCard(
+                        video = video,
+                        onClick = { onVideoClick(video.id) },
+                        isFavorite = video.id in favoriteIds,
+                        onChannelClick = onChannelClick
+                    )
+                }
+            }
+        } else {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "${topicEmojiForCategory(selectedCat)} $selectedCat",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    TextButton(onClick = { onSelectCategory(null) }) {
+                        Text("Reset", color = PinkPrimary, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            if (state.isLoadingTopicVideos) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = PinkPrimary)
+                    }
+                }
+            } else if (state.videos.isEmpty()) {
+                item {
+                    Text(
+                        text = "No videos for this topic yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 24.dp)
+                    )
+                }
+            } else {
+                items(topicUnwatched, key = { "ok_top_unw_${it.id}" }) { video ->
+                    VideoCard(
+                        video = video,
+                        onClick = { onVideoClick(video.id) },
+                        isFavorite = video.id in favoriteIds,
+                        onChannelClick = onChannelClick
+                    )
+                }
+                if (topicWatched.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "Watch Again (${topicWatched.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+                    items(topicWatched, key = { "ok_top_w_${it.id}" }) { video ->
+                        VideoCard(
+                            video = video,
+                            onClick = { onVideoClick(video.id) },
+                            isFavorite = video.id in favoriteIds,
+                            onChannelClick = onChannelClick
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PictureTopicHomeContent(
     state: HomeUiState,
     categories: List<Category>,
@@ -246,13 +851,17 @@ private fun PictureTopicHomeContent(
     onToddlerChannelClick: (String) -> Unit = {},
     onSelectCategory: (String) -> Unit,
     onVideoClick: (String) -> Unit,
-    onChannelClick: (String) -> Unit
+    onChannelClick: (String) -> Unit,
+    onShelfVideoClick: (HomeShelfVideoDto) -> Unit = {}
 ) {
     val selectedCat = state.selectedCategory
     val tileColors = listOf(PinkPrimary, CyanAccent, MintSuccess, YellowWarning, BlueSecondary)
     val filteredFeedVideos = remember(allVideos, selectedFeedCategory) {
         val base = if (selectedFeedCategory == null) allVideos else allVideos.filter { it.matchesCategory(selectedFeedCategory) }
-        base.take(15)
+        base.take(40)
+    }
+    val (topicUnwatched, topicWatched) = remember(state.videos, state.watchedKeys) {
+        state.videos.partition { !it.isWatchedIn(state.watchedKeys) }
     }
 
     LazyColumn(
@@ -263,75 +872,38 @@ private fun PictureTopicHomeContent(
         if (selectedCat == null) {
             if (!isToddler && state.continueWatchingVideos.isNotEmpty()) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = "Continue Watching",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(state.continueWatchingVideos, key = { "cw_${it.id}" }) { video ->
-                                Card(
-                                    modifier = Modifier
-                                        .width(196.dp)
-                                        .clickable { onVideoClick(video.id) },
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                                ) {
-                                    Column {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(110.dp)
-                                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                        ) {
-                                            AsyncImage(
-                                                model = video.thumbnailUrl,
-                                                contentDescription = video.title,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .align(Alignment.BottomEnd)
-                                                    .padding(6.dp)
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .background(Color.Black.copy(alpha = 0.72f))
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.PlayArrow,
-                                                    contentDescription = "Resume",
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                            }
-                                        }
-                                        Column(modifier = Modifier.padding(10.dp)) {
-                                            Text(
-                                                text = video.title,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            Text(
-                                                text = video.channelTitle,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    ContinueWatchingShelf(
+                        videos = state.continueWatchingVideos,
+                        onVideoClick = onVideoClick
+                    )
+                }
+            }
+
+            if (!isToddler && state.parentApprovedVideos.isNotEmpty()) {
+                item {
+                    ExternalVideoShelfRow(
+                        title = "From Grown-Ups",
+                        subtitle = "Videos shared or approved by your parent",
+                        items = state.parentApprovedVideos,
+                        watchedKeys = state.watchedKeys,
+                        accentColor = GreenSuccess,
+                        keyPrefix = "yk_parent",
+                        onItemClick = onShelfVideoClick
+                    )
+                }
+            }
+
+            if (!isToddler && state.trustedChannelVideos.isNotEmpty()) {
+                item {
+                    ExternalVideoShelfRow(
+                        title = "New From Your @Channels",
+                        subtitle = "Latest uploads from Parent-Trusted YouTube channels",
+                        items = state.trustedChannelVideos,
+                        watchedKeys = state.watchedKeys,
+                        accentColor = CyanAccent,
+                        keyPrefix = "yk_trusted",
+                        onItemClick = onShelfVideoClick
+                    )
                 }
             }
 
@@ -576,13 +1148,32 @@ private fun PictureTopicHomeContent(
                     )
                 }
             } else {
-                items(state.videos) { video ->
+                items(topicUnwatched, key = { "yk_top_unw_${it.id}" }) { video ->
                     VideoCard(
                         video = video,
                         onClick = { onVideoClick(video.id) },
                         isFavorite = video.id in favoriteIds,
                         onChannelClick = onChannelClick
                     )
+                }
+                if (topicWatched.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "Watch Again (${topicWatched.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+                    items(topicWatched, key = { "yk_top_w_${it.id}" }) { video ->
+                        VideoCard(
+                            video = video,
+                            onClick = { onVideoClick(video.id) },
+                            isFavorite = video.id in favoriteIds,
+                            onChannelClick = onChannelClick
+                        )
+                    }
                 }
             }
         }

@@ -209,6 +209,25 @@ class FamiTubeRepository(
             if (res.success && res.data != null) {
                 // record to watch history
                 preferences.addToHistory(id)
+                if (isLoggedIn() && !isParentMode()) {
+                    try {
+                        val detail = res.data
+                        api.recordKidHistory(
+                            KidHistoryPostRequest(
+                                itemKey = id,
+                                youtubeVideoId = detail.youtubeVideoId,
+                                videoId = id,
+                                title = detail.title,
+                                channelTitle = detail.channelTitle,
+                                thumbnailUrl = detail.thumbnailUrl,
+                                sourceType = detail.sourceType.name,
+                                sourceUrl = detail.sourceUrl
+                            )
+                        )
+                    } catch (_: Exception) {
+                        // Best-effort sync for cross-device watched tracking and weekly insights
+                    }
+                }
                 Result.success(res.data)
             } else {
                 Result.failure(Exception(res.message ?: "Video not found"))
@@ -624,6 +643,20 @@ class FamiTubeRepository(
                 Result.success(res.data)
             } else {
                 Result.success(emptyList())
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getKidHomeShelves(childId: String? = null): Result<HomeShelvesDataDto> {
+        if (!isLoggedIn()) return Result.success(HomeShelvesDataDto())
+        return try {
+            val res = api.getKidHomeShelves(childId)
+            if (res.success && res.data != null) {
+                Result.success(res.data)
+            } else {
+                Result.failure(Exception(res.message ?: "Failed to load home shelves"))
             }
         } catch (e: Exception) {
             Result.failure(e)
