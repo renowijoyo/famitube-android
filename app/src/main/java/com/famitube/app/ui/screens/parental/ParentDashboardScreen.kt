@@ -1,5 +1,7 @@
 package com.famitube.app.ui.screens.parental
 
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -16,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -833,6 +836,39 @@ private fun ParentVideoPreviewDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                if (vidId.isNotBlank()) {
+                    val ytUrl = "https://www.youtube.com/watch?v=$vidId"
+                    val context = LocalContext.current
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                try {
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(ytUrl))
+                                    context.startActivity(intent)
+                                } catch (_: Exception) {}
+                            }
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = "Review on YouTube",
+                            tint = BlueSecondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = ytUrl,
+                            fontSize = 11.sp,
+                            color = BlueSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -2141,10 +2177,34 @@ private fun ChildActivityHistoryView(
     onBack: () -> Unit
 ) {
     BackHandler(enabled = true) { onBack() }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var activeTab by remember { mutableIntStateOf(0) } // 0 = Watch, 1 = Searches, 2 = Requests
     var isLoading by remember { mutableStateOf(true) }
     var data by remember { mutableStateOf(KidActivityHistoryData()) }
+
+    fun resolveVideoUrl(item: com.famitube.app.data.model.KidHistoryItem): String? {
+        val ytId = item.youtubeVideoId?.trim()?.ifBlank { null }
+            ?: if (item.sourceType == "YOUTUBE" && !item.videoId.isNullOrBlank()) item.videoId.trim() else null
+            ?: if (!item.videoId.isNullOrBlank() && item.videoId.length == 11 && !item.videoId.contains("-")) item.videoId.trim() else null
+        if (!ytId.isNullOrBlank()) {
+            return "https://www.youtube.com/watch?v=$ytId"
+        }
+        if (item.sourceUrl.isNotBlank() && (item.sourceUrl.startsWith("http://") || item.sourceUrl.startsWith("https://"))) {
+            return item.sourceUrl
+        }
+        return null
+    }
+
+    fun resolveYoutubeId(item: com.famitube.app.data.model.KidHistoryItem): String {
+        return item.youtubeVideoId?.trim()?.ifBlank { null }
+            ?: if (item.sourceType == "YOUTUBE" && !item.videoId.isNullOrBlank()) item.videoId.trim() else null
+            ?: if (!item.videoId.isNullOrBlank() && item.videoId.length == 11 && !item.videoId.contains("-")) item.videoId.trim() else null
+            ?: run {
+                val regex = "vi/([^/]+)".toRegex()
+                regex.find(item.thumbnailUrl)?.groupValues?.getOrNull(1) ?: ""
+            }
+    }
 
     fun loadHistory() {
         scope.launch {
@@ -2274,31 +2334,196 @@ private fun ChildActivityHistoryView(
                                     }
                                 } else {
                                     items(data.watchHistory, key = { it.id }) { item ->
+                                        val yId = resolveYoutubeId(item)
+                                        val reviewUrl = resolveVideoUrl(item)
+                                        val thumbUrl = item.thumbnailUrl.ifBlank {
+                                            if (yId.isNotBlank()) "https://img.youtube.com/vi/$yId/mqdefault.jpg" else ""
+                                        }
+
                                         Card(
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = RoundedCornerShape(12.dp),
                                             colors = CardDefaults.cardColors(
                                                 containerColor = MaterialTheme.colorScheme.surfaceVariant
-                                            )
+                                            ),
+                                            modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Column(modifier = Modifier.padding(10.dp)) {
-                                                Text(
-                                                    text = item.title,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 13.sp,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = "${item.channelTitle} • ${if (item.isApprovedSearch) "Approved Search" else "Curated"}",
-                                                    fontSize = 11.sp,
-                                                    color = BlueSecondary
-                                                )
-                                                if (item.watchedAt.isNotBlank()) {
-                                                    Text(
-                                                        text = item.watchedAt,
-                                                        fontSize = 10.sp,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
+                                            Column(modifier = Modifier.padding(12.dp)) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    if (thumbUrl.isNotBlank()) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(width = 96.dp, height = 58.dp)
+                                                                .clip(RoundedCornerShape(8.dp))
+                                                                .clickable {
+                                                                    if (reviewUrl != null) {
+                                                                        onPreviewVideo(
+                                                                            ParentVideoRequestDto(
+                                                                                id = item.id,
+                                                                                kidId = child.id,
+                                                                                kidEmail = child.email,
+                                                                                kidName = child.name,
+                                                                                youtubeVideoId = yId,
+                                                                                title = item.title,
+                                                                                channelTitle = item.channelTitle,
+                                                                                thumbnailUrl = thumbUrl,
+                                                                                status = "APPROVED",
+                                                                                createdAt = item.watchedAt
+                                                                            )
+                                                                        )
+                                                                    }
+                                                                }
+                                                        ) {
+                                                            AsyncImage(
+                                                                model = thumbUrl,
+                                                                contentDescription = item.title,
+                                                                contentScale = ContentScale.Crop,
+                                                                modifier = Modifier.fillMaxSize()
+                                                            )
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .fillMaxSize()
+                                                                    .background(Color.Black.copy(alpha = 0.3f)),
+                                                                contentAlignment = Alignment.Center
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Default.PlayArrow,
+                                                                    contentDescription = "Preview",
+                                                                    tint = Color.White,
+                                                                    modifier = Modifier.size(24.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                        Spacer(modifier = Modifier.width(10.dp))
+                                                    }
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = item.title,
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 13.sp,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Spacer(modifier = Modifier.height(2.dp))
+                                                        Text(
+                                                            text = "${item.channelTitle} • ${if (item.isApprovedSearch) "Approved Search" else "Curated"}",
+                                                            fontSize = 11.sp,
+                                                            color = BlueSecondary,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        if (item.watchedAt.isNotBlank()) {
+                                                            Text(
+                                                                text = item.watchedAt,
+                                                                fontSize = 10.sp,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            )
+                                                        }
+                                                    }
+                                                }
+
+                                                if (!reviewUrl.isNullOrBlank()) {
+                                                    Spacer(modifier = Modifier.height(8.dp))
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        OutlinedButton(
+                                                            onClick = {
+                                                                onPreviewVideo(
+                                                                    ParentVideoRequestDto(
+                                                                        id = item.id,
+                                                                        kidId = child.id,
+                                                                        kidEmail = child.email,
+                                                                        kidName = child.name,
+                                                                        youtubeVideoId = yId,
+                                                                        title = item.title,
+                                                                        channelTitle = item.channelTitle,
+                                                                        thumbnailUrl = thumbUrl,
+                                                                        status = "APPROVED",
+                                                                        createdAt = item.watchedAt
+                                                                    )
+                                                                )
+                                                            },
+                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                            modifier = Modifier
+                                                                .height(30.dp)
+                                                                .weight(1f)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Default.PlayArrow,
+                                                                contentDescription = null,
+                                                                tint = PinkPrimary,
+                                                                modifier = Modifier.size(14.dp)
+                                                            )
+                                                            Spacer(modifier = Modifier.width(3.dp))
+                                                            Text(
+                                                                text = "Preview In-App",
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.SemiBold
+                                                            )
+                                                        }
+
+                                                        Button(
+                                                            onClick = {
+                                                                try {
+                                                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(reviewUrl))
+                                                                    context.startActivity(intent)
+                                                                } catch (e: Exception) {
+                                                                    Toast.makeText(context, "Could not open link", Toast.LENGTH_SHORT).show()
+                                                                }
+                                                            },
+                                                            colors = ButtonDefaults.buttonColors(containerColor = PinkPrimary),
+                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                            modifier = Modifier
+                                                                .height(30.dp)
+                                                                .weight(1f)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                                                contentDescription = null,
+                                                                tint = Color.White,
+                                                                modifier = Modifier.size(13.dp)
+                                                            )
+                                                            Spacer(modifier = Modifier.width(3.dp))
+                                                            Text(
+                                                                text = "Review Content",
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = Color.White
+                                                            )
+                                                        }
+                                                    }
+                                                    Spacer(modifier = Modifier.height(4.dp))
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        modifier = Modifier
+                                                            .clickable {
+                                                                try {
+                                                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(reviewUrl))
+                                                                    context.startActivity(intent)
+                                                                } catch (_: Exception) {}
+                                                            }
+                                                            .padding(vertical = 2.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Link,
+                                                            contentDescription = "Link",
+                                                            tint = BlueSecondary,
+                                                            modifier = Modifier.size(13.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text(
+                                                            text = reviewUrl,
+                                                            fontSize = 10.sp,
+                                                            color = BlueSecondary,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -2317,6 +2542,7 @@ private fun ChildActivityHistoryView(
                                     }
                                 } else {
                                     items(data.searchHistory, key = { it.id }) { item ->
+                                        val searchUrl = "https://www.youtube.com/results?search_query=" + Uri.encode(item.query)
                                         Card(
                                             shape = RoundedCornerShape(10.dp),
                                             colors = CardDefaults.cardColors(
@@ -2324,15 +2550,56 @@ private fun ChildActivityHistoryView(
                                             )
                                         ) {
                                             Column(modifier = Modifier.padding(10.dp)) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = "🔍 \"${item.query}\"",
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 13.sp
+                                                        )
+                                                        Text(
+                                                            text = "${item.resultsCount} results • ${item.searchedAt}",
+                                                            fontSize = 11.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            try {
+                                                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(searchUrl))
+                                                                context.startActivity(intent)
+                                                            } catch (_: Exception) {}
+                                                        },
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                        modifier = Modifier.height(28.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(13.dp),
+                                                            tint = BlueSecondary
+                                                        )
+                                                        Spacer(modifier = Modifier.width(3.dp))
+                                                        Text("Review Search", fontSize = 10.sp, color = BlueSecondary)
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(4.dp))
                                                 Text(
-                                                    text = "🔍 \"${item.query}\"",
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 13.sp
-                                                )
-                                                Text(
-                                                    text = "${item.resultsCount} results • ${item.searchedAt}",
-                                                    fontSize = 11.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    text = searchUrl,
+                                                    fontSize = 10.sp,
+                                                    color = BlueSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.clickable {
+                                                        try {
+                                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(searchUrl))
+                                                            context.startActivity(intent)
+                                                        } catch (_: Exception) {}
+                                                    }
                                                 )
                                             }
                                         }
@@ -2351,6 +2618,7 @@ private fun ChildActivityHistoryView(
                                     }
                                 } else {
                                     items(data.videoRequests, key = { it.id }) { req ->
+                                        val reqUrl = if (req.youtubeVideoId.isNotBlank()) "https://www.youtube.com/watch?v=${req.youtubeVideoId}" else null
                                         Card(
                                             shape = RoundedCornerShape(10.dp),
                                             colors = CardDefaults.cardColors(
@@ -2380,15 +2648,54 @@ private fun ChildActivityHistoryView(
                                                             else -> YellowWarning
                                                         }
                                                     )
-                                                    OutlinedButton(
-                                                        onClick = { onPreviewVideo(req) },
-                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                                        modifier = Modifier.height(28.dp)
-                                                    ) {
-                                                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp))
-                                                        Spacer(modifier = Modifier.width(2.dp))
-                                                        Text("Preview", fontSize = 10.sp)
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                        OutlinedButton(
+                                                            onClick = { onPreviewVideo(req) },
+                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                            modifier = Modifier.height(28.dp)
+                                                        ) {
+                                                            Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                            Spacer(modifier = Modifier.width(2.dp))
+                                                            Text("Preview", fontSize = 10.sp)
+                                                        }
+                                                        if (!reqUrl.isNullOrBlank()) {
+                                                            OutlinedButton(
+                                                                onClick = {
+                                                                    try {
+                                                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(reqUrl))
+                                                                        context.startActivity(intent)
+                                                                    } catch (_: Exception) {}
+                                                                },
+                                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                                modifier = Modifier.height(28.dp)
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                                                    contentDescription = null,
+                                                                    tint = BlueSecondary,
+                                                                    modifier = Modifier.size(13.dp)
+                                                                )
+                                                                Spacer(modifier = Modifier.width(2.dp))
+                                                                Text("Link", fontSize = 10.sp, color = BlueSecondary)
+                                                            }
+                                                        }
                                                     }
+                                                }
+                                                if (!reqUrl.isNullOrBlank()) {
+                                                    Spacer(modifier = Modifier.height(4.dp))
+                                                    Text(
+                                                        text = reqUrl,
+                                                        fontSize = 10.sp,
+                                                        color = BlueSecondary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.clickable {
+                                                            try {
+                                                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(reqUrl))
+                                                                context.startActivity(intent)
+                                                            } catch (_: Exception) {}
+                                                        }
+                                                    )
                                                 }
                                                 if (req.createdAt.isNotBlank()) {
                                                     Text(
@@ -2414,6 +2721,8 @@ private fun ChildActivityHistoryView(
                                     }
                                 } else {
                                     items(data.youtubeSubscriptions, key = { "sub_${it.handle}" }) { sub ->
+                                        val cleanHandle = sub.handle.removePrefix("@").let { "@$it" }
+                                        val channelUrl = "https://www.youtube.com/$cleanHandle"
                                         Card(
                                             shape = RoundedCornerShape(10.dp),
                                             colors = CardDefaults.cardColors(
@@ -2427,12 +2736,29 @@ private fun ChildActivityHistoryView(
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Column(modifier = Modifier.weight(1f)) {
-                                                        Text(
-                                                            text = sub.handle,
-                                                            fontWeight = FontWeight.ExtraBold,
-                                                            fontSize = 13.sp,
-                                                            color = BlueSecondary
-                                                        )
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            modifier = Modifier.clickable {
+                                                                try {
+                                                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(channelUrl))
+                                                                    context.startActivity(intent)
+                                                                } catch (_: Exception) {}
+                                                            }
+                                                        ) {
+                                                            Text(
+                                                                text = sub.handle,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                fontSize = 13.sp,
+                                                                color = BlueSecondary
+                                                            )
+                                                            Spacer(modifier = Modifier.width(4.dp))
+                                                            Icon(
+                                                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                                                contentDescription = "Open Channel",
+                                                                tint = BlueSecondary,
+                                                                modifier = Modifier.size(13.dp)
+                                                            )
+                                                        }
                                                         Text(
                                                             text = sub.title,
                                                             fontSize = 11.sp,
@@ -2481,11 +2807,15 @@ private fun ChildActivityHistoryView(
                                                                     }
                                                                 }
                                                             },
-                                                            enabled = !isCurrent,
                                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                                            modifier = Modifier.height(30.dp)
+                                                            modifier = Modifier.height(30.dp).weight(1f)
                                                         ) {
-                                                            Text(label, fontSize = 10.sp)
+                                                            Text(
+                                                                text = label,
+                                                                fontSize = 10.sp,
+                                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                                                                color = if (isCurrent) PinkPrimary else MaterialTheme.colorScheme.onSurface
+                                                            )
                                                         }
                                                     }
                                                 }
