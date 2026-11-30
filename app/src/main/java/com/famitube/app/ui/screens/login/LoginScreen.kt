@@ -42,8 +42,7 @@ import kotlinx.coroutines.launch
 enum class AuthMode {
     PARENT_LOGIN,
     PARENT_REGISTER,
-    PAIR_DEVICE,
-    LEGACY_CHILD_LOGIN
+    PAIR_DEVICE
 }
 
 @Composable
@@ -185,7 +184,6 @@ fun LoginScreen(
                     AuthMode.PARENT_LOGIN -> "Sign in once as a parent, then tap \"Who's Watching?\" for any child"
                     AuthMode.PARENT_REGISTER -> "Create your free parent account to set up child profiles"
                     AuthMode.PAIR_DEVICE -> "Enter the 6-digit pairing code shown in Parent Mode"
-                    AuthMode.LEGACY_CHILD_LOGIN -> "Sign in with a child email & password"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -274,7 +272,6 @@ fun LoginScreen(
                             Icon(
                                 imageVector = when (authMode) {
                                     AuthMode.PAIR_DEVICE -> Icons.Rounded.PhonelinkSetup
-                                    AuthMode.LEGACY_CHILD_LOGIN -> Icons.Rounded.Face
                                     AuthMode.PARENT_LOGIN -> Icons.Rounded.VerifiedUser
                                     AuthMode.PARENT_REGISTER -> Icons.Rounded.PersonAdd
                                 },
@@ -289,8 +286,6 @@ fun LoginScreen(
                                 text = when (authMode) {
                                     AuthMode.PAIR_DEVICE ->
                                         "On your parent's phone, open Parent Mode → My Kids → Pair Device to generate a 6-digit code."
-                                    AuthMode.LEGACY_CHILD_LOGIN ->
-                                        "Legacy email login for child profiles configured with an email & password."
                                     AuthMode.PARENT_LOGIN ->
                                         "Sign in as a parent to manage profiles, screen time, and approve YouTube requests — or hand this device straight to a child."
                                     AuthMode.PARENT_REGISTER ->
@@ -349,17 +344,8 @@ fun LoginScreen(
                         OutlinedTextField(
                             value = email,
                             onValueChange = { email = it; errorMessage = null },
-                            label = {
-                                Text(
-                                    when (authMode) {
-                                        AuthMode.LEGACY_CHILD_LOGIN -> "Child Email"
-                                        else -> "Parent Email Address"
-                                    }
-                                )
-                            },
-                            placeholder = {
-                                Text(if (isParent) "parent@example.com" else "kid@example.com")
-                            },
+                            label = { Text("Parent Email Address") },
+                            placeholder = { Text("parent@example.com") },
                             leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                             singleLine = true,
@@ -492,12 +478,6 @@ fun LoginScreen(
                                         result.onSuccess { onLoginSuccess() }
                                             .onFailure { err -> errorMessage = err.message ?: "Unable to link kid device." }
                                     }
-                                    AuthMode.LEGACY_CHILD_LOGIN -> {
-                                        val result = repository.loginChild(email, password)
-                                        isLoading = false
-                                        result.onSuccess { onLoginSuccess() }
-                                            .onFailure { err -> errorMessage = err.message ?: "Unable to sign in as child." }
-                                    }
                                     AuthMode.PARENT_LOGIN -> {
                                         val result = repository.loginParent(email, password)
                                         isLoading = false
@@ -539,36 +519,12 @@ fun LoginScreen(
                             Text(
                                 text = when (authMode) {
                                     AuthMode.PAIR_DEVICE -> "Link Kid Device ▶"
-                                    AuthMode.LEGACY_CHILD_LOGIN -> "Sign In as Child ▶"
                                     AuthMode.PARENT_LOGIN -> "Sign In as Parent 🛡️"
                                     AuthMode.PARENT_REGISTER -> "Create Parent Account ✨"
                                 },
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 15.sp
                             )
-                        }
-                    }
-
-                    if (!isParent) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            TextButton(
-                                onClick = {
-                                    authMode = if (authMode == AuthMode.PAIR_DEVICE) AuthMode.LEGACY_CHILD_LOGIN else AuthMode.PAIR_DEVICE
-                                    errorMessage = null
-                                    successMessage = null
-                                }
-                            ) {
-                                Text(
-                                    text = if (authMode == AuthMode.PAIR_DEVICE) "Use legacy child email & password instead" else "← Back to 6-digit pairing code",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = PinkPrimary
-                                )
-                            }
                         }
                     }
 
